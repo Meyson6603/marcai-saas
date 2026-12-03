@@ -211,6 +211,7 @@ export default function HomePage() {
                   </div>
 
                   <PlanCheckoutButton
+                    planId={plan.id}
                     priceId={plan.stripePriceId}
                     planName={plan.name}
                     highlighted={plan.highlighted}

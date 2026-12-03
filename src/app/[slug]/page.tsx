@@ -1,0 +1,388 @@
+'use client';
+
+import { Suspense, useEffect, useMemo, useState, type FormEvent } from 'react';
+import Link from 'next/link';
+import { useParams } from 'next/navigation';
+import { CalendarCheck2, Check, CheckCircle2, Copy, Landmark, QrCode } from 'lucide-react';
+import { Topbar } from '@/components/Topbar';
+import { generatePixCopyPaste } from '@/lib/pix-brcode';
+
+interface PublicTenant {
+  organization: {
+    id: string;
+    name: string;
+    slug: string;
+    segment: string;
+    open_hour: string;
+    close_hour: string;
+    slot_interval_minutes: number;
+  };
+  payoutAccount: {
+    bank_name: string;
+    pix_key_type: string;
+    pix_key: string;
+    accepted_methods: string[];
+  } | null;
+  professionals: Array<{ id: string; name: string; role: string | null }>;
+  services: Array<{ id: string; name: string; duration_minutes: number; price_cents: number }>;
+}
+
+function buildTimeSlots(openHour: string, closeHour: string, intervalMinutes: number): string[] {
+  const [oh, om] = openHour.split(':').map(Number);
+  const [ch, cm] = closeHour.split(':').map(Number);
+  const start = (oh || 9) * 60 + (om || 0);
+  const end = (ch || 19) * 60 + (cm || 0);
+  const step = Math.max(15, intervalMinutes || 45);
+
+  const slots: string[] = [];
+  for (let mins = start; mins < end; mins += step) {
+    const hh = Math.floor(mins / 60).toString().padStart(2, '0');
+    const mm = (mins % 60).toString().padStart(2, '0');
+    slots.push(`${hh}:${mm}`);
+  }
+  return slots.length > 0 ? slots : ['09:00', '10:00', '11:00', '14:00', '15:00', '16:00'];
+}
+
+function PublicSlugBookingContent() {
+  const params = useParams<{ slug: string }>();
+  const slug = params.slug;
+
+  const [tenant, setTenant] = useState<PublicTenant | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [serviceId, setServiceId] = useState('');
+  const [professionalId, setProfessionalId] = useState('');
+  const [date, setDate] = useState(() => new Date().toISOString().split('T')[0]);
+  const [time, setTime] = useState('10:00');
+  const [paymentMethod, setPaymentMethod] = useState('pix');
+  const [clientName, setClientName] = useState('');
+  const [clientPhone, setClientPhone] = useState('');
+  const [step, setStep] = useState<'form' | 'pix_payment' | 'confirmed'>('form');
+  const [copiedPix, setCopiedPix] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    fetch(`/api/tenants/${slug}`)
+      .then((res) => res.json())
+      .then((json) => {
+        if (json.organization) {
+          setTenant(json);
+          if (json.services?.[0]) setServiceId(json.services[0].id);
+          if (json.professionals?.[0]) setProfessionalId(json.professionals[0].id);
+          if (json.payoutAccount?.accepted_methods?.[0]) {
+            setPaymentMethod(json.payoutAccount.accepted_methods[0]);
+          }
+          const slots = buildTimeSlots(
+            json.organization.open_hour ?? '09:00',
+            json.organization.close_hour ?? '19:00',
+            json.organization.slot_interval_minutes ?? 45
+          );
+          if (slots[0]) setTime(slots[0]);
+        }
+      })
+      .finally(() => setLoading(false));
+  }, [slug]);
+
+  const timeSlots = useMemo(() => {
+    if (!tenant) return ['09:00', '10:00', '11:00', '14:00'];
+    return buildTimeSlots(
+      tenant.organization.open_hour ?? '09:00',
+      tenant.organization.close_hour ?? '19:00',
+      tenant.organization.slot_interval_minutes ?? 45
+    );
+  }, [tenant]);
+
+  const selectedService = tenant?.services.find((s) => s.id === serviceId);
+  const amountCents = selectedService?.price_cents ?? 7500;
+
+  const pixPayload = useMemo(() => {
+    if (!tenant?.payoutAccount?.pix_key) return '';
+    return generatePixCopyPaste({
+      pixKey: tenant.payoutAccount.pix_key,
+      merchantName: tenant.organization.name,
+      amountCents,
+      txid: `MARCAI${slug.slice(0, 10).toUpperCase()}`,
+    });
+  }, [tenant, amountCents, slug]);
+
+  const finalizeBooking = async (paid: boolean) => {
+    if (!tenant) return;
+    setSubmitting(true);
+    const scheduledAt = new Date(`${date}T${time}:00-03:00`).toISOString();
+    const res = await fetch(`/api/tenants/${slug}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: 'create_appointment',
+        serviceId: serviceId || null,
+        professionalId: professionalId || null,
+        clientName,
+        clientPhone,
+        scheduledAt,
+        amountCents,
+        paymentMethod,
+        paymentStatus: paid ? 'paid' : 'pending',
+      }),
+    });
+    setSubmitting(false);
+    if (res.ok) {
+      setStep('confirmed');
+    }
+  };
+
+  const handleSubmitForm = async (e: FormEvent) => {
+    e.preventDefault();
+    if (paymentMethod === 'pix' && tenant?.payoutAccount?.pix_key) {
+      setStep('pix_payment');
+      return;
+    }
+    await finalizeBooking(false);
+  };
+
+  return (
+    <>
+      <Topbar />
+      <main className="section" style={{ borderTop: 'none', paddingTop: 44 }}>
+        <div className="container" style={{ maxWidth: 720 }}>
+          {loading ? (
+            <div className="card">Carregando site da empresa...</div>
+          ) : !tenant ? (
+            <div className="card">
+              <h1 style={{ fontSize: '1.5rem', marginBottom: 10 }}>Página não encontrada</h1>
+              <p style={{ color: 'var(--text-muted)', marginBottom: 18 }}>
+                Nenhuma empresa cadastrada com o endereço <strong>/{slug}</strong>.
+              </p>
+              <Link href="/#planos" className="btn btn-primary">
+                Criar Meu Site no Marcaí
+              </Link>
+            </div>
+          ) : step === 'confirmed' ? (
+            <div className="card card--highlight" style={{ textAlign: 'center', padding: 36 }}>
+              <CheckCircle2 size={46} color="#34d399" style={{ margin: '0 auto 14px' }} />
+              <h1 style={{ fontSize: '1.75rem', marginBottom: 8 }}>Horário Confirmado!</h1>
+              <p style={{ color: 'var(--text-muted)', marginBottom: 22 }}>
+                {clientName}, seu agendamento em <strong>{tenant.organization.name}</strong> foi
+                registrado para <strong>{date.split('-').reverse().join('/')}</strong> às{' '}
+                <strong>{time}</strong>.
+              </p>
+              <button
+                type="button"
+                className="btn btn-outline"
+                onClick={() => {
+                  setStep('form');
+                  setClientName('');
+                  setClientPhone('');
+                }}
+              >
+                Fazer Novo Agendamento
+              </button>
+            </div>
+          ) : step === 'pix_payment' ? (
+            <div className="card card--highlight" style={{ display: 'grid', gap: 18 }}>
+              <div>
+                <span className="pill">
+                  <QrCode size={14} />
+                  Pagamento via Pix · {tenant.payoutAccount?.bank_name}
+                </span>
+                <h1 style={{ fontSize: '1.55rem' }}>
+                  Pague R$ {(amountCents / 100).toFixed(2)} para confirmar
+                </h1>
+                <p style={{ color: 'var(--text-muted)', fontSize: '0.92rem' }}>
+                  Copie o código Pix abaixo e pague no aplicativo do seu banco. O valor vai direto
+                  para <strong>{tenant.organization.name}</strong>.
+                </p>
+              </div>
+
+              <div
+                style={{
+                  padding: 14,
+                  borderRadius: 10,
+                  background: '#0b0b0e',
+                  border: '1px solid var(--border)',
+                  fontFamily: 'monospace',
+                  fontSize: '0.78rem',
+                  wordBreak: 'break-all',
+                  color: 'var(--emerald-soft)',
+                }}
+              >
+                {pixPayload}
+              </div>
+
+              <button
+                type="button"
+                className="btn btn-outline"
+                onClick={() => {
+                  navigator.clipboard.writeText(pixPayload);
+                  setCopiedPix(true);
+                  setTimeout(() => setCopiedPix(false), 2000);
+                }}
+              >
+                {copiedPix ? <Check size={16} color="#34d399" /> : <Copy size={16} />}
+                {copiedPix ? 'Código Pix Copiado!' : 'Copiar Código Pix (Copia e Cola)'}
+              </button>
+
+              <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                <button type="button" className="btn btn-outline" onClick={() => setStep('form')}>
+                  Voltar
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  style={{ flex: 1 }}
+                  disabled={submitting}
+                  onClick={() => finalizeBooking(true)}
+                >
+                  {submitting ? 'Confirmando...' : 'Já fiz o Pix — Confirmar Horário'}
+                </button>
+              </div>
+            </div>
+          ) : (
+            <form onSubmit={handleSubmitForm} className="card" style={{ display: 'grid', gap: 18 }}>
+              <div>
+                <span className="pill">
+                  <CalendarCheck2 size={14} />
+                  {tenant.organization.segment} · Horário {tenant.organization.open_hour} às{' '}
+                  {tenant.organization.close_hour}
+                </span>
+                <h1 style={{ fontSize: '1.8rem' }}>{tenant.organization.name}</h1>
+                {tenant.payoutAccount && (
+                  <p style={{ color: 'var(--text-muted)', fontSize: '0.88rem', marginTop: 4, display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <Landmark size={15} color="#34d399" />
+                    Recebimento direto via {tenant.payoutAccount.bank_name}
+                  </p>
+                )}
+              </div>
+
+              <div className="field">
+                <label htmlFor="s-service">Serviço</label>
+                <select
+                  id="s-service"
+                  className="select"
+                  value={serviceId}
+                  onChange={(e) => setServiceId(e.target.value)}
+                >
+                  {tenant.services.length === 0 ? (
+                    <option value="">Atendimento Padrão — R$ 75,00</option>
+                  ) : (
+                    tenant.services.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name} — R$ {(s.price_cents / 100).toFixed(2)} ({s.duration_minutes} min)
+                      </option>
+                    ))
+                  )}
+                </select>
+              </div>
+
+              <div className="grid-2">
+                <div className="field">
+                  <label htmlFor="s-prof">Profissional</label>
+                  <select
+                    id="s-prof"
+                    className="select"
+                    value={professionalId}
+                    onChange={(e) => setProfessionalId(e.target.value)}
+                  >
+                    {tenant.professionals.length === 0 ? (
+                      <option value="">Primeiro profissional disponível</option>
+                    ) : (
+                      tenant.professionals.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.name}
+                        </option>
+                      ))
+                    )}
+                  </select>
+                </div>
+
+                <div className="field">
+                  <label htmlFor="s-date">Data</label>
+                  <input
+                    id="s-date"
+                    type="date"
+                    className="input"
+                    value={date}
+                    onChange={(e) => setDate(e.target.value)}
+                    required
+                  />
+                </div>
+              </div>
+
+              <div className="field">
+                <label>Horário disponível</label>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                  {timeSlots.map((slot) => (
+                    <button
+                      key={slot}
+                      type="button"
+                      className={`bank-chip ${time === slot ? 'bank-chip--active' : ''}`}
+                      style={{ padding: '8px 14px' }}
+                      onClick={() => setTime(slot)}
+                    >
+                      {slot}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="field">
+                <label htmlFor="s-pay">Forma de Pagamento para Confirmar</label>
+                <select
+                  id="s-pay"
+                  className="select"
+                  value={paymentMethod}
+                  onChange={(e) => setPaymentMethod(e.target.value)}
+                >
+                  {(tenant.payoutAccount?.accepted_methods ?? ['pix', 'cartao_credito', 'boleto']).map(
+                    (method) => (
+                      <option key={method} value={method}>
+                        {method.replace('_', ' ').toUpperCase()}
+                      </option>
+                    )
+                  )}
+                </select>
+              </div>
+
+              <div className="grid-2">
+                <div className="field">
+                  <label htmlFor="s-name">Seu Nome</label>
+                  <input
+                    id="s-name"
+                    className="input"
+                    placeholder="Ex: Maria Clara"
+                    value={clientName}
+                    onChange={(e) => setClientName(e.target.value)}
+                    required
+                  />
+                </div>
+                <div className="field">
+                  <label htmlFor="s-phone">WhatsApp</label>
+                  <input
+                    id="s-phone"
+                    className="input"
+                    placeholder="(11) 99999-9999"
+                    value={clientPhone}
+                    onChange={(e) => setClientPhone(e.target.value)}
+                    required
+                  />
+                </div>
+              </div>
+
+              <button type="submit" className="btn btn-primary" disabled={submitting}>
+                {paymentMethod === 'pix' && tenant.payoutAccount?.pix_key
+                  ? `Pagar R$ ${(amountCents / 100).toFixed(2)} via Pix e Agendar`
+                  : `Confirmar Agendamento · R$ ${(amountCents / 100).toFixed(2)}`}
+              </button>
+            </form>
+          )}
+        </div>
+      </main>
+    </>
+  );
+}
+
+export default function PublicSlugBookingPage() {
+  return (
+    <Suspense fallback={<div className="container section">Carregando agenda...</div>}>
+      <PublicSlugBookingContent />
+    </Suspense>
+  );
+}
