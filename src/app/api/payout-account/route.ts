@@ -35,13 +35,16 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const supabaseAdmin = getSupabaseAdmin();
-    if (supabaseAdmin) {
-      const slug = body.organizationName
+    const slug =
+      body.organizationName
         .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
         .replace(/[^a-z0-9]+/g, '-')
         .replace(/(^-|-$)/g, '') || 'empresa-demo';
 
+    const supabaseAdmin = getSupabaseAdmin();
+    if (supabaseAdmin) {
       const { data: org, error: orgError } = await supabaseAdmin
         .from('organizations')
         .upsert(
@@ -53,7 +56,7 @@ export async function POST(request: NextRequest) {
           },
           { onConflict: 'slug' }
         )
-        .select('id')
+        .select('id, slug')
         .single();
 
       if (orgError) {
@@ -78,6 +81,8 @@ export async function POST(request: NextRequest) {
 
       return NextResponse.json({
         persisted: true,
+        slug: org.slug,
+        organizationId: org.id,
         bankName: bank.shortName,
         message: `Conta ${bank.shortName} (Pix ${body.pixKeyType.toUpperCase()}) salva no Supabase com sucesso!`,
       });
@@ -85,8 +90,9 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({
       persisted: false,
+      slug,
       bankName: bank.shortName,
-      message: `Configuração validada para ${bank.shortName} (${body.acceptedMethods.join(', ')}). Adicione SUPABASE_SERVICE_ROLE_KEY para gravar direto no PostgreSQL.`,
+      message: `Configuração validada para ${bank.shortName} (${body.acceptedMethods.join(', ')}).`,
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Erro interno.';

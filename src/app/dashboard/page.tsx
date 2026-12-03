@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, type FormEvent } from 'react';
+import { useRouter } from 'next/navigation';
 import { Building2, CheckCircle2, CreditCard, Landmark, QrCode, Save } from 'lucide-react';
 import { Topbar } from '@/components/Topbar';
 import {
@@ -12,6 +13,7 @@ import {
 } from '@/lib/brazilian-banks';
 
 export default function DashboardPage() {
+  const router = useRouter();
   const [organizationName, setOrganizationName] = useState('Barbearia Navalha & Brasa');
   const [selectedBankCode, setSelectedBankCode] = useState('077');
   const [pixKeyType, setPixKeyType] = useState<PixKeyType>('cnpj');
@@ -64,6 +66,9 @@ export default function DashboardPage() {
         return;
       }
       setStatusMessage(data.message);
+      if (data.persisted && data.slug) {
+        router.push(`/app/${data.slug}`);
+      }
     } catch {
       setErrorMessage('Falha de rede ao salvar conta de recebimento.');
     } finally {
