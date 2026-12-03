@@ -67,7 +67,7 @@ export default function DashboardPage() {
       }
       setStatusMessage(data.message);
       if (data.persisted && data.slug) {
-        router.push(`/app/${data.slug}`);
+        router.push(`/${data.slug}/painel`);
       }
     } catch {
       setErrorMessage('Falha de rede ao salvar conta de recebimento.');

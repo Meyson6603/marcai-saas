@@ -1,16 +1,69 @@
 import { NextRequest, NextResponse } from 'next/server';
 import Stripe from 'stripe';
+import { normalizeSlug, RESERVED_SLUGS } from '@/lib/pix-brcode';
 import { SAAS_PLANS } from '@/lib/stripe-plans';
+import { getSupabaseAdmin } from '@/lib/supabase';
+
+interface CheckoutBody {
+  priceId?: string;
+  planId?: string;
+  planName?: string;
+  companyName?: string;
+  slug?: string;
+  segment?: string;
+}
 
 export async function POST(request: NextRequest) {
   try {
-    const { priceId, planName } = (await request.json()) as {
-      priceId?: string;
-      planName?: string;
-    };
-
+    const body = (await request.json()) as CheckoutBody;
+    const priceId = body.priceId;
     if (!priceId) {
       return NextResponse.json({ error: 'priceId é obrigatório.' }, { status: 400 });
+    }
+
+    const slug = normalizeSlug(body.slug ?? body.companyName ?? '');
+    if (slug.length < 3 || RESERVED_SLUGS.has(slug)) {
+      return NextResponse.json(
+        { error: 'Escolha um slug válido com pelo menos 3 caracteres.' },
+        { status: 400 }
+      );
+    }
+
+    const companyName = (body.companyName ?? '').trim() || slug;
+    const segment = (body.segment ?? '').trim() || 'barbearia';
+    const planTier = body.planId === 'pro' ? 'pro' : 'starter';
+
+    const supabase = getSupabaseAdmin();
+    if (supabase) {
+      const { data: existing } = await supabase
+        .from('organizations')
+        .select('id, subscription_status')
+        .eq('slug', slug)
+        .maybeSingle();
+
+      if (existing && existing.subscription_status === 'active') {
+        return NextResponse.json(
+          { error: 'Este slug já está em uso. Escolha outro endereço.' },
+          { status: 409 }
+        );
+      }
+
+      const { error: upsertError } = await supabase.from('organizations').upsert(
+        {
+          clerk_org_id: `tenant_${slug}`,
+          owner_user_id: 'owner_pending',
+          name: companyName,
+          slug,
+          segment,
+          plan_tier: planTier,
+          subscription_status: 'pending_payment',
+        },
+        { onConflict: 'slug' }
+      );
+
+      if (upsertError) {
+        return NextResponse.json({ error: upsertError.message }, { status: 500 });
+      }
     }
 
     const secretKey = process.env.STRIPE_SECRET_KEY;
@@ -18,19 +71,8 @@ export async function POST(request: NextRequest) {
 
     if (!secretKey) {
       const matchedPlan = SAAS_PLANS.find((plan) => plan.stripePriceId === priceId);
-      if (matchedPlan?.testPaymentLink) {
-        return NextResponse.json({
-          mode: 'stripe_test_payment_link',
-          url: matchedPlan.testPaymentLink,
-        });
-      }
-
       return NextResponse.json({
-        mode: 'test_preview',
-        priceId,
-        planName,
-        stripeAccount: 'acct_1UibyGRa5d2QEnM7',
-        message: `Plano ${planName ?? priceId} pronto no Stripe (conta Marcaí - Modo Teste).`,
+        url: matchedPlan?.testPaymentLink ?? `${origin}/${slug}/painel?checkout=success`,
       });
     }
 
@@ -38,12 +80,17 @@ export async function POST(request: NextRequest) {
     const session = await stripe.checkout.sessions.create({
       mode: 'subscription',
       line_items: [{ price: priceId, quantity: 1 }],
-      success_url: `${origin}/dashboard?checkout=success`,
-      cancel_url: `${origin}/#planos?checkout=canceled`,
+      metadata: {
+        slug,
+        companyName,
+        planTier,
+      },
+      success_url: `${origin}/${slug}/painel?checkout=success&session_id={CHECKOUT_SESSION_ID}`,
+      cancel_url: `${origin}/#planos`,
       locale: 'pt-BR',
     });
 
-    return NextResponse.json({ url: session.url, sessionId: session.id });
+    return NextResponse.json({ url: session.url, sessionId: session.id, slug });
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Erro ao criar checkout.';
     return NextResponse.json({ error: message }, { status: 500 });

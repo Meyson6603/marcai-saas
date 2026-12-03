@@ -1,12 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server';
+import Stripe from 'stripe';
+import { BRAZILIAN_BANKS, type PaymentMethodId, type PixKeyType } from '@/lib/brazilian-banks';
 import { getSupabaseAdmin } from '@/lib/supabase';
 
 export async function GET(
-  _request: NextRequest,
+  request: NextRequest,
   context: { params: Promise<{ slug: string }> }
 ) {
   try {
     const { slug } = await context.params;
+    const sessionId = request.nextUrl.searchParams.get('session_id');
     const supabase = getSupabaseAdmin();
     if (!supabase) {
       return NextResponse.json(
@@ -25,32 +28,56 @@ export async function GET(
       return NextResponse.json({ error: 'Empresa não encontrada.' }, { status: 404 });
     }
 
+    let currentOrg = org;
+    if (sessionId && process.env.STRIPE_SECRET_KEY && org.subscription_status !== 'active') {
+      try {
+        const stripe = new Stripe(process.env.STRIPE_SECRET_KEY);
+        const session = await stripe.checkout.sessions.retrieve(sessionId);
+        if (session.payment_status === 'paid' || session.status === 'complete') {
+          const { data: updated } = await supabase
+            .from('organizations')
+            .update({
+              subscription_status: 'active',
+              stripe_customer_id: typeof session.customer === 'string' ? session.customer : null,
+              stripe_subscription_id:
+                typeof session.subscription === 'string' ? session.subscription : null,
+            })
+            .eq('id', org.id)
+            .select('*')
+            .single();
+          if (updated) currentOrg = updated;
+        }
+      } catch {
+        // Keep current status if session lookup fails
+      }
+    }
+
     const [payoutRes, profRes, servRes, apptRes] = await Promise.all([
       supabase
         .from('payout_accounts')
         .select('*')
-        .eq('organization_id', org.id)
+        .eq('organization_id', currentOrg.id)
         .order('created_at', { ascending: false })
         .limit(1),
       supabase
         .from('professionals')
         .select('*')
-        .eq('organization_id', org.id)
+        .eq('organization_id', currentOrg.id)
         .order('created_at', { ascending: true }),
       supabase
         .from('services')
         .select('*')
-        .eq('organization_id', org.id)
+        .eq('organization_id', currentOrg.id)
         .order('created_at', { ascending: true }),
       supabase
         .from('appointments')
         .select('*')
-        .eq('organization_id', org.id)
+        .eq('organization_id', currentOrg.id)
         .order('scheduled_at', { ascending: true }),
     ]);
 
     return NextResponse.json({
-      organization: org,
+      organization: currentOrg,
       payoutAccount: payoutRes.data?.[0] ?? null,
       professionals: profRes.data ?? [],
       services: servRes.data ?? [],
@@ -127,6 +154,62 @@ export async function POST(
       return NextResponse.json({ service: data });
     }
 
+    if (action === 'update_business_hours') {
+      const openHour = String(body.openHour ?? '09:00');
+      const closeHour = String(body.closeHour ?? '19:00');
+      const slotIntervalMinutes = Number(body.slotIntervalMinutes ?? 45);
+      const { data, error } = await supabase
+        .from('organizations')
+        .update({
+          open_hour: openHour,
+          close_hour: closeHour,
+          slot_interval_minutes: slotIntervalMinutes,
+        })
+        .eq('id', org.id)
+        .select('*')
+        .single();
+      if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+      return NextResponse.json({ organization: data });
+    }
+
+    if (action === 'save_payout_account') {
+      const bankCode = String(body.bankCode ?? '077');
+      const bank = BRAZILIAN_BANKS.find((b) => b.code === bankCode);
+      if (!bank) {
+        return NextResponse.json({ error: 'Banco inválido.' }, { status: 400 });
+      }
+      const pixKeyType = String(body.pixKeyType ?? 'cnpj') as PixKeyType;
+      const pixKey = String(body.pixKey ?? '').trim();
+      const accountHolder = String(body.accountHolder ?? '').trim();
+      const document = String(body.document ?? '').trim();
+      const acceptedMethods = (body.acceptedMethods ?? ['pix']) as PaymentMethodId[];
+
+      if (!pixKey || !accountHolder || !document) {
+        return NextResponse.json(
+          { error: 'Preencha chave Pix, titular e CPF/CNPJ.' },
+          { status: 400 }
+        );
+      }
+
+      const { data, error } = await supabase
+        .from('payout_accounts')
+        .insert({
+          organization_id: org.id,
+          bank_code: bank.code,
+          bank_name: bank.name,
+          pix_key_type: pixKeyType,
+          pix_key: pixKey,
+          account_holder: accountHolder,
+          document,
+          accepted_methods: acceptedMethods,
+          is_default: true,
+        })
+        .select('*')
+        .single();
+      if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+      return NextResponse.json({ payoutAccount: data });
+    }
+
     if (action === 'create_appointment') {
       const serviceId = body.serviceId ? String(body.serviceId) : null;
       const professionalId = body.professionalId ? String(body.professionalId) : null;
@@ -135,6 +218,7 @@ export async function POST(
       const scheduledAt = String(body.scheduledAt ?? '');
       const amountCents = Number(body.amountCents ?? 0);
       const paymentMethod = String(body.paymentMethod ?? 'pix');
+      const paymentStatus = String(body.paymentStatus ?? (paymentMethod === 'pix' ? 'paid' : 'pending'));
 
       if (!clientName || !clientPhone || !scheduledAt) {
         return NextResponse.json(
@@ -154,7 +238,7 @@ export async function POST(
           scheduled_at: scheduledAt,
           amount_cents: amountCents,
           payment_method: paymentMethod,
-          payment_status: paymentMethod === 'pix' ? 'paid' : 'pending',
+          payment_status: paymentStatus,
           status: 'confirmed',
         })
         .select('*')
@@ -166,9 +250,13 @@ export async function POST(
     if (action === 'update_appointment_status') {
       const appointmentId = String(body.appointmentId ?? '');
       const status = String(body.status ?? 'confirmed');
+      const paymentStatus = body.paymentStatus ? String(body.paymentStatus) : undefined;
+      const patch: Record<string, string> = { status };
+      if (paymentStatus) patch.payment_status = paymentStatus;
+
       const { data, error } = await supabase
         .from('appointments')
-        .update({ status })
+        .update(patch)
         .eq('id', appointmentId)
         .eq('organization_id', org.id)
         .select('*')
