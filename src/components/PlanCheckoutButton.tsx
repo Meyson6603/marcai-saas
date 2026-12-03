@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect, useState, type FormEvent } from 'react';
-import { ArrowRight, CheckCircle2, Globe, Loader2, X, XCircle } from 'lucide-react';
+import { SignInButton, SignUpButton, useAuth } from '@clerk/nextjs';
+import { ArrowRight, CheckCircle2, Globe, Loader2, Lock, X, XCircle } from 'lucide-react';
 
 interface PlanCheckoutButtonProps {
   planId: 'starter' | 'pro';
@@ -36,6 +37,7 @@ export function PlanCheckoutButton({
   planName,
   highlighted,
 }: PlanCheckoutButtonProps) {
+  const { isSignedIn } = useAuth();
   const [open, setOpen] = useState(false);
   const [companyName, setCompanyName] = useState('');
   const [slug, setSlug] = useState('');
@@ -48,7 +50,7 @@ export function PlanCheckoutButton({
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!open || !slug || slug.length < 3) {
+    if (!open || !isSignedIn || !slug || slug.length < 3) {
       return;
     }
 
@@ -67,7 +69,7 @@ export function PlanCheckoutButton({
     }, 300);
 
     return () => clearTimeout(timer);
-  }, [open, slug]);
+  }, [open, isSignedIn, slug]);
 
   const handleCompanyChange = (value: string) => {
     setCompanyName(value);
@@ -78,7 +80,7 @@ export function PlanCheckoutButton({
 
   const handleCheckout = async (event: FormEvent) => {
     event.preventDefault();
-    if (!slug || slug.length < 3 || slugAvailable === false) return;
+    if (!isSignedIn || !slug || slug.length < 3 || slugAvailable === false) return;
 
     setLoading(true);
     setError(null);
@@ -146,7 +148,9 @@ export function PlanCheckoutButton({
                 <span className="pill" style={{ marginBottom: 6 }}>
                   {planName}
                 </span>
-                <h3 style={{ fontSize: '1.35rem' }}>Escolha o endereço do seu site</h3>
+                <h3 style={{ fontSize: '1.35rem' }}>
+                  {isSignedIn ? 'Escolha o endereço do seu site' : 'Crie sua conta para continuar'}
+                </h3>
               </div>
               <button
                 type="button"
@@ -158,86 +162,106 @@ export function PlanCheckoutButton({
               </button>
             </div>
 
-            <form onSubmit={handleCheckout} style={{ display: 'grid', gap: 16 }}>
-              <div className="field">
-                <label htmlFor={`company-${planId}`}>Nome da Empresa</label>
-                <input
-                  id={`company-${planId}`}
-                  className="input"
-                  placeholder="Ex: Studio Isabelle Unhas"
-                  value={companyName}
-                  onChange={(e) => handleCompanyChange(e.target.value)}
-                  required
-                />
+            {!isSignedIn ? (
+              <div style={{ display: 'grid', gap: 16 }}>
+                <p style={{ color: 'var(--text-muted)', fontSize: '0.94rem' }}>
+                  <Lock size={15} style={{ verticalAlign: 'middle', marginRight: 6 }} />
+                  Para garantir que sua empresa e seu slug fiquem vinculados à sua conta, entre ou
+                  crie seu acesso antes de ir para o pagamento.
+                </p>
+                <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                  <SignUpButton mode="modal">
+                    <button type="button" className="btn btn-primary" style={{ flex: 1 }}>
+                      Criar Conta Grátis
+                    </button>
+                  </SignUpButton>
+                  <SignInButton mode="modal">
+                    <button type="button" className="btn btn-outline" style={{ flex: 1 }}>
+                      Já tenho conta (Entrar)
+                    </button>
+                  </SignInButton>
+                </div>
               </div>
-
-              <div className="field">
-                <label htmlFor={`segment-${planId}`}>Segmento</label>
-                <select
-                  id={`segment-${planId}`}
-                  className="select"
-                  value={segment}
-                  onChange={(e) => setSegment(e.target.value)}
-                >
-                  {SEGMENTS.map((item) => (
-                    <option key={item} value={item}>
-                      {item}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="field">
-                <label htmlFor={`slug-${planId}`}>Seu link público (slug)</label>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <span style={{ fontSize: '0.84rem', color: 'var(--text-dim)', whiteSpace: 'nowrap' }}>
-                    <Globe size={14} style={{ verticalAlign: 'middle', marginRight: 4 }} />
-                    marcai-saas.vercel.app/
-                  </span>
+            ) : (
+              <form onSubmit={handleCheckout} style={{ display: 'grid', gap: 16 }}>
+                <div className="field">
+                  <label htmlFor={`company-${planId}`}>Nome da Empresa</label>
                   <input
-                    id={`slug-${planId}`}
+                    id={`company-${planId}`}
                     className="input"
-                    placeholder="studio-isabelle"
-                    value={slug}
-                    onChange={(e) => {
-                      setSlugEdited(true);
-                      setSlug(toSlug(e.target.value));
-                    }}
+                    placeholder="Ex: Studio Isabelle Unhas"
+                    value={companyName}
+                    onChange={(e) => handleCompanyChange(e.target.value)}
                     required
                   />
                 </div>
-                {slug.length >= 3 && (
-                  <div style={{ fontSize: '0.82rem', display: 'flex', alignItems: 'center', gap: 6 }}>
-                    {checkingSlug ? (
-                      <span style={{ color: 'var(--text-muted)' }}>Verificando disponibilidade...</span>
-                    ) : slugAvailable ? (
-                      <span style={{ color: '#34d399', display: 'flex', alignItems: 'center', gap: 6 }}>
-                        <CheckCircle2 size={15} />
-                        Endereço /{slug} disponível!
-                      </span>
-                    ) : slugAvailable === false ? (
-                      <span style={{ color: '#f87171', display: 'flex', alignItems: 'center', gap: 6 }}>
-                        <XCircle size={15} />
-                        {slugReason ?? 'Endereço indisponível.'}
-                      </span>
-                    ) : null}
+
+                <div className="field">
+                  <label htmlFor={`segment-${planId}`}>Segmento</label>
+                  <select
+                    id={`segment-${planId}`}
+                    className="select"
+                    value={segment}
+                    onChange={(e) => setSegment(e.target.value)}
+                  >
+                    {SEGMENTS.map((item) => (
+                      <option key={item} value={item}>
+                        {item}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="field">
+                  <label htmlFor={`slug-${planId}`}>Seu link público (slug)</label>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <span style={{ fontSize: '0.84rem', color: 'var(--text-dim)', whiteSpace: 'nowrap' }}>
+                      <Globe size={14} style={{ verticalAlign: 'middle', marginRight: 4 }} />
+                      marcai-saas.vercel.app/
+                    </span>
+                    <input
+                      id={`slug-${planId}`}
+                      className="input"
+                      placeholder="studio-isabelle"
+                      value={slug}
+                      onChange={(e) => {
+                        setSlugEdited(true);
+                        setSlug(toSlug(e.target.value));
+                      }}
+                      required
+                    />
                   </div>
-                )}
-              </div>
+                  {slug.length >= 3 && (
+                    <div style={{ fontSize: '0.82rem', display: 'flex', alignItems: 'center', gap: 6 }}>
+                      {checkingSlug ? (
+                        <span style={{ color: 'var(--text-muted)' }}>Verificando disponibilidade...</span>
+                      ) : slugAvailable ? (
+                        <span style={{ color: '#34d399', display: 'flex', alignItems: 'center', gap: 6 }}>
+                          <CheckCircle2 size={15} />
+                          Endereço /{slug} disponível!
+                        </span>
+                      ) : slugAvailable === false ? (
+                        <span style={{ color: '#f87171', display: 'flex', alignItems: 'center', gap: 6 }}>
+                          <XCircle size={15} />
+                          {slugReason ?? 'Endereço indisponível.'}
+                        </span>
+                      ) : null}
+                    </div>
+                  )}
+                </div>
 
-              {error && (
-                <div style={{ fontSize: '0.85rem', color: '#f87171' }}>{error}</div>
-              )}
+                {error && <div style={{ fontSize: '0.85rem', color: '#f87171' }}>{error}</div>}
 
-              <button
-                type="submit"
-                className="btn btn-primary"
-                disabled={loading || checkingSlug || slugAvailable === false || slug.length < 3}
-              >
-                {loading ? <Loader2 size={17} /> : <ArrowRight size={17} />}
-                {loading ? 'Indo para o Stripe...' : 'Ir para Pagamento no Stripe'}
-              </button>
-            </form>
+                <button
+                  type="submit"
+                  className="btn btn-primary"
+                  disabled={loading || checkingSlug || slugAvailable === false || slug.length < 3}
+                >
+                  {loading ? <Loader2 size={17} /> : <ArrowRight size={17} />}
+                  {loading ? 'Indo para o Stripe...' : 'Ir para Pagamento no Stripe'}
+                </button>
+              </form>
+            )}
           </div>
         </div>
       )}

@@ -61,7 +61,7 @@ function PublicSlugBookingContent() {
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
-    fetch(`/api/tenants/${slug}`)
+    fetch(`/api/tenants/${slug}?mode=public`)
       .then((res) => res.json())
       .then((json) => {
         if (json.organization) {

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { auth } from '@clerk/nextjs/server';
 import Stripe from 'stripe';
 import { normalizeSlug, RESERVED_SLUGS } from '@/lib/pix-brcode';
 import { SAAS_PLANS } from '@/lib/stripe-plans';
@@ -15,6 +16,14 @@ interface CheckoutBody {
 
 export async function POST(request: NextRequest) {
   try {
+    const { userId } = await auth();
+    if (!userId) {
+      return NextResponse.json(
+        { error: 'Você precisa estar logado para contratar um plano.' },
+        { status: 401 }
+      );
+    }
+
     const body = (await request.json()) as CheckoutBody;
     const priceId = body.priceId;
     if (!priceId) {
@@ -37,13 +46,17 @@ export async function POST(request: NextRequest) {
     if (supabase) {
       const { data: existing } = await supabase
         .from('organizations')
-        .select('id, subscription_status')
+        .select('id, owner_user_id, subscription_status')
         .eq('slug', slug)
         .maybeSingle();
 
-      if (existing && existing.subscription_status === 'active') {
+      if (
+        existing &&
+        existing.owner_user_id !== userId &&
+        existing.subscription_status === 'active'
+      ) {
         return NextResponse.json(
-          { error: 'Este slug já está em uso. Escolha outro endereço.' },
+          { error: 'Este slug já está em uso por outra empresa.' },
           { status: 409 }
         );
       }
@@ -51,7 +64,7 @@ export async function POST(request: NextRequest) {
       const { error: upsertError } = await supabase.from('organizations').upsert(
         {
           clerk_org_id: `tenant_${slug}`,
-          owner_user_id: 'owner_pending',
+          owner_user_id: userId,
           name: companyName,
           slug,
           segment,
@@ -84,6 +97,7 @@ export async function POST(request: NextRequest) {
         slug,
         companyName,
         planTier,
+        ownerUserId: userId,
       },
       success_url: `${origin}/${slug}/painel?checkout=success&session_id={CHECKOUT_SESSION_ID}`,
       cancel_url: `${origin}/#planos`,

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { auth } from '@clerk/nextjs/server';
 import Stripe from 'stripe';
 import { BRAZILIAN_BANKS, type PaymentMethodId, type PixKeyType } from '@/lib/brazilian-banks';
 import { getSupabaseAdmin } from '@/lib/supabase';
@@ -9,6 +10,7 @@ export async function GET(
 ) {
   try {
     const { slug } = await context.params;
+    const mode = request.nextUrl.searchParams.get('mode');
     const sessionId = request.nextUrl.searchParams.get('session_id');
     const supabase = getSupabaseAdmin();
     if (!supabase) {
@@ -26,6 +28,57 @@ export async function GET(
 
     if (orgError || !org) {
       return NextResponse.json({ error: 'Empresa não encontrada.' }, { status: 404 });
+    }
+
+    if (mode === 'public') {
+      const [payoutRes, profRes, servRes] = await Promise.all([
+        supabase
+          .from('payout_accounts')
+          .select('bank_name, pix_key_type, pix_key, accepted_methods')
+          .eq('organization_id', org.id)
+          .order('created_at', { ascending: false })
+          .limit(1),
+        supabase
+          .from('professionals')
+          .select('id, name, role')
+          .eq('organization_id', org.id)
+          .order('created_at', { ascending: true }),
+        supabase
+          .from('services')
+          .select('id, name, duration_minutes, price_cents')
+          .eq('organization_id', org.id)
+          .order('created_at', { ascending: true }),
+      ]);
+
+      return NextResponse.json({
+        organization: {
+          id: org.id,
+          name: org.name,
+          slug: org.slug,
+          segment: org.segment,
+          open_hour: org.open_hour,
+          close_hour: org.close_hour,
+          slot_interval_minutes: org.slot_interval_minutes,
+        },
+        payoutAccount: payoutRes.data?.[0] ?? null,
+        professionals: profRes.data ?? [],
+        services: servRes.data ?? [],
+      });
+    }
+
+    const { userId } = await auth();
+    if (!userId) {
+      return NextResponse.json(
+        { error: 'Faça login para acessar o painel desta empresa.' },
+        { status: 401 }
+      );
+    }
+
+    if (org.owner_user_id !== userId) {
+      return NextResponse.json(
+        { error: 'Acesso negado: esta empresa pertence a outra conta.' },
+        { status: 403 }
+      );
     }
 
     let currentOrg = org;
@@ -105,7 +158,7 @@ export async function POST(
 
     const { data: org, error: orgError } = await supabase
       .from('organizations')
-      .select('id')
+      .select('id, owner_user_id')
       .eq('slug', slug)
       .single();
 
@@ -115,6 +168,56 @@ export async function POST(
 
     const body = (await request.json()) as Record<string, unknown>;
     const action = body.action as string;
+
+    if (action === 'create_appointment') {
+      const serviceId = body.serviceId ? String(body.serviceId) : null;
+      const professionalId = body.professionalId ? String(body.professionalId) : null;
+      const clientName = String(body.clientName ?? '').trim();
+      const clientPhone = String(body.clientPhone ?? '').trim();
+      const scheduledAt = String(body.scheduledAt ?? '');
+      const amountCents = Number(body.amountCents ?? 0);
+      const paymentMethod = String(body.paymentMethod ?? 'pix');
+      const paymentStatus = String(
+        body.paymentStatus ?? (paymentMethod === 'pix' ? 'paid' : 'pending')
+      );
+
+      if (!clientName || !clientPhone || !scheduledAt) {
+        return NextResponse.json(
+          { error: 'Preencha nome, WhatsApp e horário.' },
+          { status: 400 }
+        );
+      }
+
+      const { data, error } = await supabase
+        .from('appointments')
+        .insert({
+          organization_id: org.id,
+          service_id: serviceId,
+          professional_id: professionalId,
+          client_name: clientName,
+          client_phone: clientPhone,
+          scheduled_at: scheduledAt,
+          amount_cents: amountCents,
+          payment_method: paymentMethod,
+          payment_status: paymentStatus,
+          status: 'confirmed',
+        })
+        .select('*')
+        .single();
+      if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+      return NextResponse.json({ appointment: data });
+    }
+
+    const { userId } = await auth();
+    if (!userId) {
+      return NextResponse.json({ error: 'Não autenticado.' }, { status: 401 });
+    }
+    if (org.owner_user_id !== userId) {
+      return NextResponse.json(
+        { error: 'Acesso negado: apenas o dono desta empresa pode alterá-la.' },
+        { status: 403 }
+      );
+    }
 
     if (action === 'add_professional') {
       const name = String(body.name ?? '').trim();
@@ -208,43 +311,6 @@ export async function POST(
         .single();
       if (error) return NextResponse.json({ error: error.message }, { status: 500 });
       return NextResponse.json({ payoutAccount: data });
-    }
-
-    if (action === 'create_appointment') {
-      const serviceId = body.serviceId ? String(body.serviceId) : null;
-      const professionalId = body.professionalId ? String(body.professionalId) : null;
-      const clientName = String(body.clientName ?? '').trim();
-      const clientPhone = String(body.clientPhone ?? '').trim();
-      const scheduledAt = String(body.scheduledAt ?? '');
-      const amountCents = Number(body.amountCents ?? 0);
-      const paymentMethod = String(body.paymentMethod ?? 'pix');
-      const paymentStatus = String(body.paymentStatus ?? (paymentMethod === 'pix' ? 'paid' : 'pending'));
-
-      if (!clientName || !clientPhone || !scheduledAt) {
-        return NextResponse.json(
-          { error: 'Preencha nome, WhatsApp e horário.' },
-          { status: 400 }
-        );
-      }
-
-      const { data, error } = await supabase
-        .from('appointments')
-        .insert({
-          organization_id: org.id,
-          service_id: serviceId,
-          professional_id: professionalId,
-          client_name: clientName,
-          client_phone: clientPhone,
-          scheduled_at: scheduledAt,
-          amount_cents: amountCents,
-          payment_method: paymentMethod,
-          payment_status: paymentStatus,
-          status: 'confirmed',
-        })
-        .select('*')
-        .single();
-      if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-      return NextResponse.json({ appointment: data });
     }
 
     if (action === 'update_appointment_status') {
