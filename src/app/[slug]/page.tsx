@@ -43,22 +43,32 @@ function buildTimeSlots(openHour: string, closeHour: string, intervalMinutes: nu
   return slots.length > 0 ? slots : ['09:00', '10:00', '11:00', '14:00', '15:00', '16:00'];
 }
 
+function getLocalTodayIso(): string {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
 function PublicSlugBookingContent() {
   const params = useParams<{ slug: string }>();
   const slug = params.slug;
+  const todayIso = useMemo(() => getLocalTodayIso(), []);
 
   const [tenant, setTenant] = useState<PublicTenant | null>(null);
   const [loading, setLoading] = useState(true);
   const [serviceId, setServiceId] = useState('');
   const [professionalId, setProfessionalId] = useState('');
-  const [date, setDate] = useState(() => new Date().toISOString().split('T')[0]);
-  const [time, setTime] = useState('10:00');
+  const [date, setDate] = useState(() => getLocalTodayIso());
+  const [time, setTime] = useState('');
   const [paymentMethod, setPaymentMethod] = useState('pix');
   const [clientName, setClientName] = useState('');
   const [clientPhone, setClientPhone] = useState('');
   const [step, setStep] = useState<'form' | 'pix_payment' | 'confirmed'>('form');
   const [copiedPix, setCopiedPix] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [bookingError, setBookingError] = useState<string | null>(null);
 
   useEffect(() => {
     fetch(`/api/tenants/${slug}?mode=public`)
@@ -83,13 +93,22 @@ function PublicSlugBookingContent() {
   }, [slug]);
 
   const timeSlots = useMemo(() => {
-    if (!tenant) return ['09:00', '10:00', '11:00', '14:00'];
-    return buildTimeSlots(
-      tenant.organization.open_hour ?? '09:00',
-      tenant.organization.close_hour ?? '19:00',
-      tenant.organization.slot_interval_minutes ?? 45
-    );
-  }, [tenant]);
+    const allSlots = tenant
+      ? buildTimeSlots(
+          tenant.organization.open_hour ?? '09:00',
+          tenant.organization.close_hour ?? '19:00',
+          tenant.organization.slot_interval_minutes ?? 45
+        )
+      : ['09:00', '10:00', '11:00', '14:00'];
+
+    const now = Date.now();
+    return allSlots.filter((slot) => {
+      const slotDate = new Date(`${date}T${slot}:00`);
+      return slotDate.getTime() > now;
+    });
+  }, [tenant, date]);
+
+  const effectiveTime = timeSlots.includes(time) ? time : (timeSlots[0] ?? '');
 
   const selectedService = tenant?.services.find((s) => s.id === serviceId);
   const amountCents = selectedService?.price_cents ?? 7500;
@@ -105,9 +124,10 @@ function PublicSlugBookingContent() {
   }, [tenant, amountCents, slug]);
 
   const finalizeBooking = async (paid: boolean) => {
-    if (!tenant) return;
+    if (!tenant || !effectiveTime) return;
     setSubmitting(true);
-    const scheduledAt = new Date(`${date}T${time}:00-03:00`).toISOString();
+    setBookingError(null);
+    const scheduledAt = new Date(`${date}T${effectiveTime}:00-03:00`).toISOString();
     const res = await fetch(`/api/tenants/${slug}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -123,14 +143,22 @@ function PublicSlugBookingContent() {
         paymentStatus: paid ? 'paid' : 'pending',
       }),
     });
+    const json = await res.json();
     setSubmitting(false);
-    if (res.ok) {
-      setStep('confirmed');
+    if (!res.ok) {
+      setBookingError(json.error ?? 'Não foi possível confirmar o agendamento.');
+      return;
     }
+    setStep('confirmed');
   };
 
   const handleSubmitForm = async (e: FormEvent) => {
     e.preventDefault();
+    if (!effectiveTime) {
+      setBookingError('Escolha uma data com horários futuros disponíveis.');
+      return;
+    }
+    setBookingError(null);
     if (paymentMethod === 'pix' && tenant?.payoutAccount?.pix_key) {
       setStep('pix_payment');
       return;
@@ -162,7 +190,7 @@ function PublicSlugBookingContent() {
               <p style={{ color: 'var(--text-muted)', marginBottom: 22 }}>
                 {clientName}, seu agendamento em <strong>{tenant.organization.name}</strong> foi
                 registrado para <strong>{date.split('-').reverse().join('/')}</strong> às{' '}
-                <strong>{time}</strong>.
+                <strong>{effectiveTime}</strong>.
               </p>
               <button
                 type="button"
@@ -299,6 +327,7 @@ function PublicSlugBookingContent() {
                     id="s-date"
                     type="date"
                     className="input"
+                    min={todayIso}
                     value={date}
                     onChange={(e) => setDate(e.target.value)}
                     required
@@ -308,19 +337,25 @@ function PublicSlugBookingContent() {
 
               <div className="field">
                 <label>Horário disponível</label>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-                  {timeSlots.map((slot) => (
-                    <button
-                      key={slot}
-                      type="button"
-                      className={`bank-chip ${time === slot ? 'bank-chip--active' : ''}`}
-                      style={{ padding: '8px 14px' }}
-                      onClick={() => setTime(slot)}
-                    >
-                      {slot}
-                    </button>
-                  ))}
-                </div>
+                {timeSlots.length === 0 ? (
+                  <div style={{ color: '#fbbf24', fontSize: '0.88rem' }}>
+                    Não há mais horários disponíveis para esta data. Selecione outro dia.
+                  </div>
+                ) : (
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                    {timeSlots.map((slot) => (
+                      <button
+                        key={slot}
+                        type="button"
+                        className={`bank-chip ${effectiveTime === slot ? 'bank-chip--active' : ''}`}
+                        style={{ padding: '8px 14px' }}
+                        onClick={() => setTime(slot)}
+                      >
+                        {slot}
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
 
               <div className="field">
@@ -366,7 +401,15 @@ function PublicSlugBookingContent() {
                 </div>
               </div>
 
-              <button type="submit" className="btn btn-primary" disabled={submitting}>
+              {bookingError && (
+                <div style={{ color: '#f87171', fontSize: '0.88rem' }}>{bookingError}</div>
+              )}
+
+              <button
+                type="submit"
+                className="btn btn-primary"
+                disabled={submitting || timeSlots.length === 0}
+              >
                 {paymentMethod === 'pix' && tenant.payoutAccount?.pix_key
                   ? `Pagar R$ ${(amountCents / 100).toFixed(2)} via Pix e Agendar`
                   : `Confirmar Agendamento · R$ ${(amountCents / 100).toFixed(2)}`}

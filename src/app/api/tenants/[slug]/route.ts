@@ -188,6 +188,14 @@ export async function POST(
         );
       }
 
+      const scheduledDate = new Date(scheduledAt);
+      if (Number.isNaN(scheduledDate.getTime()) || scheduledDate.getTime() <= Date.now()) {
+        return NextResponse.json(
+          { error: 'Não é possível agendar um horário no passado.' },
+          { status: 400 }
+        );
+      }
+
       const { data, error } = await supabase
         .from('appointments')
         .insert({
