@@ -61,6 +61,7 @@ function PublicSlugBookingContent() {
   const [serviceId, setServiceId] = useState('');
   const [professionalId, setProfessionalId] = useState('');
   const [date, setDate] = useState(() => getLocalTodayIso());
+  const [nowMs, setNowMs] = useState(() => Date.now());
   const [time, setTime] = useState('');
   const [paymentMethod, setPaymentMethod] = useState('pix');
   const [clientName, setClientName] = useState('');
@@ -101,12 +102,11 @@ function PublicSlugBookingContent() {
         )
       : ['09:00', '10:00', '11:00', '14:00'];
 
-    const now = Date.now();
     return allSlots.filter((slot) => {
       const slotDate = new Date(`${date}T${slot}:00`);
-      return slotDate.getTime() > now;
+      return slotDate.getTime() > nowMs;
     });
-  }, [tenant, date]);
+  }, [tenant, date, nowMs]);
 
   const effectiveTime = timeSlots.includes(time) ? time : (timeSlots[0] ?? '');
 
@@ -329,7 +329,10 @@ function PublicSlugBookingContent() {
                     className="input"
                     min={todayIso}
                     value={date}
-                    onChange={(e) => setDate(e.target.value)}
+                    onChange={(e) => {
+                      setDate(e.target.value);
+                      setNowMs(Date.now());
+                    }}
                     required
                   />
                 </div>
