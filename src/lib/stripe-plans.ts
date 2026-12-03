@@ -5,6 +5,7 @@ export interface SaasPlan {
   priceCents: number;
   stripeProductId: string;
   stripePriceId: string;
+  testPaymentLink: string;
   description: string;
   features: string[];
   highlighted?: boolean;
@@ -18,6 +19,7 @@ export const SAAS_PLANS: SaasPlan[] = [
     priceCents: 4900,
     stripeProductId: 'prod_Vk6NQmC82ZniJe',
     stripePriceId: 'price_1UicBORa5d2QEnM7dL9oReko',
+    testPaymentLink: 'https://buy.stripe.com/test_9B600lcoE8wk5cL3478IU00',
     description: 'Para autônomos e pequenas equipes que querem agenda online e recebimento via Pix.',
     features: [
       'Até 2 profissionais cadastrados',
@@ -33,6 +35,7 @@ export const SAAS_PLANS: SaasPlan[] = [
     priceCents: 9900,
     stripeProductId: 'prod_Vk6OU70Bz8lbA9',
     stripePriceId: 'price_1UicBVRa5d2QEnM7wU3tI1kH',
+    testPaymentLink: 'https://buy.stripe.com/test_5kQ4gBewM3c0dJhgUX8IU01',
     description: 'Para barbearias, clínicas e estúdios em crescimento com múltiplos métodos de pagamento.',
     highlighted: true,
     features: [

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import Stripe from 'stripe';
+import { SAAS_PLANS } from '@/lib/stripe-plans';
 
 export async function POST(request: NextRequest) {
   try {
@@ -16,12 +17,20 @@ export async function POST(request: NextRequest) {
     const origin = request.nextUrl.origin;
 
     if (!secretKey) {
+      const matchedPlan = SAAS_PLANS.find((plan) => plan.stripePriceId === priceId);
+      if (matchedPlan?.testPaymentLink) {
+        return NextResponse.json({
+          mode: 'stripe_test_payment_link',
+          url: matchedPlan.testPaymentLink,
+        });
+      }
+
       return NextResponse.json({
         mode: 'test_preview',
         priceId,
         planName,
         stripeAccount: 'acct_1UibyGRa5d2QEnM7',
-        message: `Plano ${planName ?? priceId} pronto no Stripe (conta Marcaí - Modo Teste). Adicione STRIPE_SECRET_KEY nas variáveis de ambiente para redirecionar ao Checkout ao vivo.`,
+        message: `Plano ${planName ?? priceId} pronto no Stripe (conta Marcaí - Modo Teste).`,
       });
     }
 
