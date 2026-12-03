@@ -2,7 +2,23 @@
 
 import Link from 'next/link';
 import { CalendarCheck2, LayoutDashboard } from 'lucide-react';
-import { SignedIn, SignedOut, SignInButton, UserButton } from '@clerk/nextjs';
+import { SignInButton, UserButton, useAuth } from '@clerk/nextjs';
+
+function ClerkAuthControls() {
+  const { isSignedIn } = useAuth();
+
+  if (isSignedIn) {
+    return <UserButton />;
+  }
+
+  return (
+    <SignInButton mode="modal">
+      <button type="button" className="btn btn-primary">
+        Entrar
+      </button>
+    </SignInButton>
+  );
+}
 
 export function Topbar() {
   const hasClerk = Boolean(process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY);
@@ -29,20 +45,7 @@ export function Topbar() {
             Painel da Empresa
           </Link>
 
-          {hasClerk && (
-            <>
-              <SignedOut>
-                <SignInButton mode="modal">
-                  <button type="button" className="btn btn-primary">
-                    Entrar
-                  </button>
-                </SignInButton>
-              </SignedOut>
-              <SignedIn>
-                <UserButton />
-              </SignedIn>
-            </>
-          )}
+          {hasClerk && <ClerkAuthControls />}
         </div>
       </div>
     </header>
