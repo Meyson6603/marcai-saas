@@ -3,6 +3,7 @@
 import { Suspense, useCallback, useEffect, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { useParams, useSearchParams } from 'next/navigation';
+import { SignInButton, useAuth } from '@clerk/nextjs';
 import {
   Calendar,
   Check,
@@ -11,6 +12,7 @@ import {
   Copy,
   ExternalLink,
   Landmark,
+  Lock,
   Plus,
   Save,
   Scissors,
@@ -68,6 +70,7 @@ interface TenantData {
 }
 
 function TenantPainelContent() {
+  const { isLoaded, isSignedIn } = useAuth();
   const params = useParams<{ slug: string }>();
   const searchParams = useSearchParams();
   const slug = params.slug;
@@ -120,6 +123,10 @@ function TenantPainelContent() {
   }, [slug, applyTenantData]);
 
   useEffect(() => {
+    if (!isLoaded || !isSignedIn) {
+      return;
+    }
+
     let active = true;
     const url = sessionId
       ? `/api/tenants/${slug}?session_id=${encodeURIComponent(sessionId)}`
@@ -145,7 +152,7 @@ function TenantPainelContent() {
     return () => {
       active = false;
     };
-  }, [slug, sessionId, applyTenantData]);
+  }, [isLoaded, isSignedIn, slug, sessionId, applyTenantData]);
 
   const handleCopyPublicLink = () => {
     navigator.clipboard.writeText(`${window.location.origin}/${slug}`);
@@ -265,7 +272,23 @@ function TenantPainelContent() {
             </div>
           )}
 
-          {loading ? (
+          {!isLoaded ? (
+            <div className="card">Verificando autenticação...</div>
+          ) : !isSignedIn ? (
+            <div className="card card--highlight" style={{ maxWidth: 520, margin: '0 auto', textAlign: 'center', padding: 36 }}>
+              <Lock size={38} color="#34d399" style={{ margin: '0 auto 14px' }} />
+              <h1 style={{ fontSize: '1.5rem', marginBottom: 10 }}>Acesso Restrito</h1>
+              <p style={{ color: 'var(--text-muted)', marginBottom: 20 }}>
+                Faça login com a conta proprietária de <strong>/{slug}</strong> para acessar o
+                painel de gestão.
+              </p>
+              <SignInButton mode="modal">
+                <button type="button" className="btn btn-primary">
+                  Entrar na Minha Conta
+                </button>
+              </SignInButton>
+            </div>
+          ) : loading ? (
             <div className="card">Carregando painel da empresa...</div>
           ) : error || !data ? (
             <div className="card">
