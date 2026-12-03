@@ -1,69 +1,226 @@
-import Image from "next/image";
-import styles from "./page.module.css";
+import Link from 'next/link';
+import {
+  Building2,
+  CheckCircle2,
+  CreditCard,
+  Landmark,
+  QrCode,
+  ShieldCheck,
+  Sparkles,
+} from 'lucide-react';
+import { PlanCheckoutButton } from '@/components/PlanCheckoutButton';
+import { Topbar } from '@/components/Topbar';
+import { BRAZILIAN_BANKS, BRAZILIAN_PAYMENT_METHODS } from '@/lib/brazilian-banks';
+import { SAAS_PLANS } from '@/lib/stripe-plans';
 
-export default function Home() {
+export default function HomePage() {
   return (
-    <div className={styles.page}>
-      <main className={styles.main}>
-        <Image
-          className={styles.logo}
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className={styles.intro}>
-          <h1>
-            To get started, edit the{" "}
-            <code className={styles.code}>page.tsx</code> file.
-          </h1>
-          <p>
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
-        </div>
-        <div className={styles.ctas}>
-          <a
-            className={styles.primary}
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className={styles.logo}
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className={styles.secondary}
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
+    <>
+      <Topbar />
+      <main>
+        <section className="hero">
+          <div className="container hero__grid">
+            <div>
+              <span className="pill">
+                <Sparkles size={14} />
+                SaaS B2B de Agendamento &amp; Recebimentos no Brasil
+              </span>
+              <h1 className="hero__title">
+                Sua empresa agenda clientes e recebe direto no <span>seu banco</span>.
+              </h1>
+              <p className="hero__desc">
+                O <strong>Marcaí</strong> centraliza agenda online, equipe, pagamentos por{' '}
+                <strong>Pix, Cartão e Boleto</strong> e permite escolher em qual banco receber
+                (Inter, Nubank, Itaú, Bradesco, Santander e outros).
+              </p>
+              <div className="hero__actions">
+                <Link href="/dashboard" className="btn btn-primary">
+                  <Building2 size={18} />
+                  Configurar Minha Empresa
+                </Link>
+                <a href="#planos" className="btn btn-outline">
+                  Ver Planos a partir de R$ 49/mês
+                </a>
+              </div>
+            </div>
+
+            <aside className="card card--highlight">
+              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 18 }}>
+                <span style={{ fontWeight: 700, fontSize: '1.1rem' }}>Stack SaaS Conectada</span>
+                <span style={{ color: 'var(--emerald-soft)', fontSize: '0.82rem', fontWeight: 600 }}>
+                  Modo Teste Ativo
+                </span>
+              </div>
+              <ul style={{ listStyle: 'none', display: 'grid', gap: 14, color: 'var(--text-muted)', fontSize: '0.94rem' }}>
+                <li style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+                  <CheckCircle2 size={18} color="#34d399" />
+                  <span><strong>Supabase PostgreSQL</strong> (sa-east-1 São Paulo)</span>
+                </li>
+                <li style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+                  <CheckCircle2 size={18} color="#34d399" />
+                  <span><strong>Stripe Marcaí</strong> (Assinaturas em BRL + Checkout)</span>
+                </li>
+                <li style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+                  <CheckCircle2 size={18} color="#34d399" />
+                  <span><strong>Clerk B2B</strong> (Organizações multi-tenant)</span>
+                </li>
+                <li style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+                  <CheckCircle2 size={18} color="#34d399" />
+                  <span><strong>11 Bancos BR + Chave Pix</strong> (Inter, Nubank, Itaú...)</span>
+                </li>
+              </ul>
+            </aside>
+          </div>
+        </section>
+
+        <section id="pagamentos" className="section">
+          <div className="container">
+            <div className="section__header">
+              <span className="pill">
+                <CreditCard size={14} />
+                Métodos Mais Usados no Brasil
+              </span>
+              <h2 className="section__title">Receba como o seu cliente prefere pagar</h2>
+              <p className="section__sub">
+                Cada empresa cadastrada no Marcaí ativa os meios de pagamento ideais para o seu
+                público com confirmação automática no agendamento.
+              </p>
+            </div>
+
+            <div className="grid-2">
+              {BRAZILIAN_PAYMENT_METHODS.map((method) => (
+                <article key={method.id} className="card">
+                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, marginBottom: 10 }}>
+                    <h3 style={{ fontSize: '1.15rem', display: 'flex', alignItems: 'center', gap: 8 }}>
+                      {method.id === 'pix' ? <QrCode size={18} color="#34d399" /> : <CreditCard size={18} color="#34d399" />}
+                      {method.name}
+                    </h3>
+                    {method.badge && (
+                      <span
+                        style={{
+                          fontSize: '0.72rem',
+                          padding: '4px 10px',
+                          borderRadius: 999,
+                          background: 'rgba(16, 185, 129, 0.14)',
+                          color: '#34d399',
+                          fontWeight: 700,
+                        }}
+                      >
+                        {method.badge}
+                      </span>
+                    )}
+                  </div>
+                  <p style={{ color: 'var(--text-muted)', fontSize: '0.93rem', marginBottom: 12 }}>
+                    {method.subtitle}
+                  </p>
+                  <div style={{ fontSize: '0.82rem', color: 'var(--text-dim)' }}>
+                    Liquidação: <strong style={{ color: 'var(--text)' }}>{method.settlement}</strong>
+                  </div>
+                </article>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        <section id="bancos" className="section">
+          <div className="container">
+            <div className="section__header">
+              <span className="pill">
+                <Landmark size={14} />
+                Escolha do Banco de Recebimento
+              </span>
+              <h2 className="section__title">Inter, Nubank, Itaú e os principais bancos do país</h2>
+              <p className="section__sub">
+                No painel da empresa, o gestor escolhe o banco onde deseja receber os repasses e
+                cadastra sua chave Pix (CNPJ, CPF, e-mail, celular ou aleatória).
+              </p>
+            </div>
+
+            <div className="bank-grid">
+              {BRAZILIAN_BANKS.map((bank) => (
+                <div key={bank.code} className="bank-chip">
+                  <span className="bank-dot" style={{ background: bank.accent }} />
+                  <div>
+                    <div style={{ fontWeight: 600, fontSize: '0.94rem' }}>{bank.shortName}</div>
+                    <div style={{ fontSize: '0.76rem', color: 'var(--text-dim)' }}>
+                      Código {bank.code} · Pix 24/7
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        <section id="planos" className="section">
+          <div className="container">
+            <div className="section__header">
+              <span className="pill">
+                <ShieldCheck size={14} />
+                Assinatura SaaS (Stripe BRL)
+              </span>
+              <h2 className="section__title">Planos simples para empresas de qualquer porte</h2>
+              <p className="section__sub">
+                Produtos e preços já cadastrados na sua conta Stripe <strong>Marcaí</strong> em
+                Modo Teste.
+              </p>
+            </div>
+
+            <div className="grid-2">
+              {SAAS_PLANS.map((plan) => (
+                <article
+                  key={plan.id}
+                  className={`card ${plan.highlighted ? 'card--highlight' : ''}`}
+                  style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: 22 }}
+                >
+                  <div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+                      <h3 style={{ fontSize: '1.35rem' }}>{plan.name}</h3>
+                      {plan.highlighted && (
+                        <span
+                          style={{
+                            fontSize: '0.74rem',
+                            fontWeight: 700,
+                            padding: '4px 10px',
+                            borderRadius: 999,
+                            background: 'rgba(16, 185, 129, 0.16)',
+                            color: '#34d399',
+                          }}
+                        >
+                          Recomendado
+                        </span>
+                      )}
+                    </div>
+                    <div style={{ fontSize: '2.2rem', fontWeight: 800, marginBottom: 8 }}>
+                      R$ {plan.priceBrl}
+                      <span style={{ fontSize: '0.95rem', fontWeight: 500, color: 'var(--text-muted)' }}>
+                        /mês
+                      </span>
+                    </div>
+                    <p style={{ color: 'var(--text-muted)', fontSize: '0.93rem', marginBottom: 18 }}>
+                      {plan.description}
+                    </p>
+                    <ul style={{ listStyle: 'none', display: 'grid', gap: 10, fontSize: '0.9rem' }}>
+                      {plan.features.map((feat) => (
+                        <li key={feat} style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                          <CheckCircle2 size={16} color="#34d399" />
+                          <span>{feat}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+
+                  <PlanCheckoutButton
+                    priceId={plan.stripePriceId}
+                    planName={plan.name}
+                    highlighted={plan.highlighted}
+                  />
+                </article>
+              ))}
+            </div>
+          </div>
+        </section>
       </main>
-    </div>
+    </>
   );
 }
