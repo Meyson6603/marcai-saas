@@ -38,6 +38,7 @@ export default function DashboardPage() {
   const [myOrgs, setMyOrgs] = useState<MyOrg[]>([]);
 
   const [organizationName, setOrganizationName] = useState('');
+  const [segment, setSegment] = useState('Design de Unhas');
   const [selectedBankCode, setSelectedBankCode] = useState('077');
   const [pixKeyType, setPixKeyType] = useState<PixKeyType>('cnpj');
   const [pixKey, setPixKey] = useState('');
@@ -87,6 +88,7 @@ export default function DashboardPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           organizationName,
+          segment,
           bankCode: selectedBankCode,
           pixKeyType,
           pixKey,
@@ -188,16 +190,34 @@ export default function DashboardPage() {
                     1. Escolha o banco para receber os pagamentos
                   </h2>
 
-                  <div className="field" style={{ marginBottom: 20 }}>
-                    <label htmlFor="org-name">Nome da Empresa / Estabelecimento</label>
-                    <input
-                      id="org-name"
-                      className="input"
-                      placeholder="Ex: Studio Isabelle Unhas"
-                      value={organizationName}
-                      onChange={(e) => setOrganizationName(e.target.value)}
-                      required
-                    />
+                  <div className="grid-2" style={{ marginBottom: 20 }}>
+                    <div className="field">
+                      <label htmlFor="org-name">Nome da Empresa / Estabelecimento</label>
+                      <input
+                        id="org-name"
+                        className="input"
+                        placeholder="Ex: Studio Isabelle Unhas"
+                        value={organizationName}
+                        onChange={(e) => setOrganizationName(e.target.value)}
+                        required
+                      />
+                    </div>
+                    <div className="field">
+                      <label htmlFor="org-segment">Segmento</label>
+                      <select
+                        id="org-segment"
+                        className="select"
+                        value={segment}
+                        onChange={(e) => setSegment(e.target.value)}
+                      >
+                        <option value="Design de Unhas">Design de Unhas</option>
+                        <option value="Salão de Beleza">Salão de Beleza</option>
+                        <option value="Barbearia">Barbearia</option>
+                        <option value="Estética & Sobrancelha">Estética &amp; Sobrancelha</option>
+                        <option value="Clínica / Saúde">Clínica / Saúde</option>
+                        <option value="Outro">Outro</option>
+                      </select>
+                    </div>
                   </div>
 
                   <div className="bank-grid">

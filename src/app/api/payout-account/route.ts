@@ -6,6 +6,7 @@ import { getSupabaseAdmin } from '@/lib/supabase';
 
 interface PayoutPayload {
   organizationName: string;
+  segment?: string;
   bankCode: string;
   pixKeyType: PixKeyType;
   pixKey: string;
@@ -76,6 +77,7 @@ export async function POST(request: NextRequest) {
             owner_user_id: userId,
             name: body.organizationName.trim(),
             slug,
+            segment: body.segment?.trim() || 'Serviços',
           },
           { onConflict: 'slug' }
         )
