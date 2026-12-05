@@ -111,7 +111,8 @@ export async function GET(
         );
       }
 
-      const [payoutRes, profRes, servRes] = await Promise.all([
+      const recentCutoff = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+      const [payoutRes, profRes, servRes, apptRes] = await Promise.all([
         supabase
           .from('payout_accounts')
           .select('bank_name, pix_key_type, pix_key, accepted_methods, mercadopago_access_token')
@@ -128,7 +129,23 @@ export async function GET(
           .select('id, name, duration_minutes, price_cents')
           .eq('organization_id', org.id)
           .order('created_at', { ascending: true }),
+        supabase
+          .from('appointments')
+          .select('scheduled_at, professional_id, service_id, status')
+          .eq('organization_id', org.id)
+          .neq('status', 'cancelled')
+          .gte('scheduled_at', recentCutoff),
       ]);
+
+      const serviceDurationMap = new Map<string, number>(
+        (servRes.data ?? []).map((s) => [s.id, s.duration_minutes])
+      );
+      const defaultDuration = org.slot_interval_minutes ?? 45;
+      const bookedSlots = (apptRes.data ?? []).map((a) => ({
+        scheduled_at: a.scheduled_at,
+        professional_id: a.professional_id,
+        duration_minutes: (a.service_id && serviceDurationMap.get(a.service_id)) || defaultDuration,
+      }));
 
       return NextResponse.json({
         organization: {
@@ -151,6 +168,7 @@ export async function GET(
           : null,
         professionals: profRes.data ?? [],
         services: servRes.data ?? [],
+        bookedSlots,
       });
     }
 
@@ -253,7 +271,7 @@ export async function POST(
 
     const { data: org, error: orgError } = await supabase
       .from('organizations')
-      .select('id, name, owner_user_id, subscription_status')
+      .select('id, name, owner_user_id, subscription_status, slot_interval_minutes')
       .eq('slug', slug)
       .single();
 
@@ -292,6 +310,82 @@ export async function POST(
         return NextResponse.json(
           { error: 'Não é possível agendar um horário no passado.' },
           { status: 400 }
+        );
+      }
+
+      const defaultDuration = org.slot_interval_minutes ?? 45;
+      const [servicesRes, profsRes, activeApptsRes] = await Promise.all([
+        supabase
+          .from('services')
+          .select('id, duration_minutes')
+          .eq('organization_id', org.id),
+        supabase
+          .from('professionals')
+          .select('id')
+          .eq('organization_id', org.id)
+          .order('created_at', { ascending: true }),
+        supabase
+          .from('appointments')
+          .select('scheduled_at, professional_id, service_id')
+          .eq('organization_id', org.id)
+          .neq('status', 'cancelled')
+          .gte('scheduled_at', new Date(scheduledDate.getTime() - 12 * 60 * 60 * 1000).toISOString())
+          .lte('scheduled_at', new Date(scheduledDate.getTime() + 12 * 60 * 60 * 1000).toISOString()),
+      ]);
+
+      const serviceDurationMap = new Map<string, number>(
+        (servicesRes.data ?? []).map((s) => [s.id, s.duration_minutes])
+      );
+      const newDurationMin = (serviceId && serviceDurationMap.get(serviceId)) || defaultDuration;
+      const candStart = scheduledDate.getTime();
+      const candEnd = candStart + newDurationMin * 60_000;
+
+      const overlaps = (appt: {
+        scheduled_at: string;
+        service_id: string | null;
+      }): boolean => {
+        const apptStart = new Date(appt.scheduled_at).getTime();
+        const apptDur =
+          (appt.service_id && serviceDurationMap.get(appt.service_id)) || defaultDuration;
+        const apptEnd = apptStart + apptDur * 60_000;
+        return candStart < apptEnd && apptStart < candEnd;
+      };
+
+      const activeAppts = activeApptsRes.data ?? [];
+      const profList = profsRes.data ?? [];
+      let resolvedProfessionalId = professionalId;
+
+      if (professionalId) {
+        const hasConflict = activeAppts.some(
+          (a) => (a.professional_id === professionalId || a.professional_id === null) && overlaps(a)
+        );
+        if (hasConflict) {
+          return NextResponse.json(
+            {
+              error:
+                'Este horário conflita com outro agendamento já marcado para este profissional.',
+            },
+            { status: 409 }
+          );
+        }
+      } else if (profList.length > 0) {
+        const freeProf = profList.find(
+          (p) =>
+            !activeAppts.some(
+              (a) => (a.professional_id === p.id || a.professional_id === null) && overlaps(a)
+            )
+        );
+        if (!freeProf) {
+          return NextResponse.json(
+            { error: 'Horário indisponível: todos os profissionais estão ocupados nesse intervalo.' },
+            { status: 409 }
+          );
+        }
+        resolvedProfessionalId = freeProf.id;
+      } else if (activeAppts.some((a) => overlaps(a))) {
+        return NextResponse.json(
+          { error: 'Este horário já está ocupado por outro agendamento.' },
+          { status: 409 }
         );
       }
 
@@ -365,7 +459,7 @@ export async function POST(
         .insert({
           organization_id: org.id,
           service_id: serviceId,
-          professional_id: professionalId,
+          professional_id: resolvedProfessionalId,
           client_name: clientName,
           client_phone: clientPhone,
           scheduled_at: scheduledAt,

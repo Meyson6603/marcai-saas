@@ -27,6 +27,11 @@ interface PublicTenant {
   } | null;
   professionals: Array<{ id: string; name: string; role: string | null }>;
   services: Array<{ id: string; name: string; duration_minutes: number; price_cents: number }>;
+  bookedSlots?: Array<{
+    scheduled_at: string;
+    professional_id: string | null;
+    duration_minutes: number;
+  }>;
 }
 
 function buildTimeSlots(openHour: string, closeHour: string, intervalMinutes: number): string[] {
@@ -102,6 +107,11 @@ function PublicSlugBookingContent() {
       .finally(() => setLoading(false));
   }, [slug]);
 
+  const selectedService = tenant?.services.find((s) => s.id === serviceId);
+  const amountCents = selectedService?.price_cents ?? 7500;
+  const selectedDurationMin =
+    selectedService?.duration_minutes ?? tenant?.organization.slot_interval_minutes ?? 45;
+
   const timeSlots = useMemo(() => {
     const allSlots = tenant
       ? buildTimeSlots(
@@ -111,16 +121,41 @@ function PublicSlugBookingContent() {
         )
       : ['09:00', '10:00', '11:00', '14:00'];
 
+    const booked = tenant?.bookedSlots ?? [];
+    const profs = tenant?.professionals ?? [];
+
     return allSlots.filter((slot) => {
       const slotDate = new Date(`${date}T${slot}:00`);
-      return slotDate.getTime() > nowMs;
+      const candStart = slotDate.getTime();
+      if (candStart <= nowMs) return false;
+      const candEnd = candStart + selectedDurationMin * 60_000;
+
+      const overlaps = (b: { scheduled_at: string; duration_minutes: number }) => {
+        const bStart = new Date(b.scheduled_at).getTime();
+        const bEnd = bStart + b.duration_minutes * 60_000;
+        return candStart < bEnd && bStart < candEnd;
+      };
+
+      if (professionalId) {
+        return !booked.some(
+          (b) => (b.professional_id === professionalId || b.professional_id === null) && overlaps(b)
+        );
+      }
+
+      if (profs.length > 0) {
+        return profs.some(
+          (p) =>
+            !booked.some(
+              (b) => (b.professional_id === p.id || b.professional_id === null) && overlaps(b)
+            )
+        );
+      }
+
+      return !booked.some((b) => overlaps(b));
     });
-  }, [tenant, date, nowMs]);
+  }, [tenant, date, nowMs, professionalId, selectedDurationMin]);
 
   const effectiveTime = timeSlots.includes(time) ? time : (timeSlots[0] ?? '');
-
-  const selectedService = tenant?.services.find((s) => s.id === serviceId);
-  const amountCents = selectedService?.price_cents ?? 7500;
 
   const pixPayload = useMemo(() => {
     if (!tenant?.payoutAccount?.pix_key) return '';
@@ -131,7 +166,7 @@ function PublicSlugBookingContent() {
       amountCents,
       txid: '***',
     });
-  }, [tenant, amountCents, slug]);
+  }, [tenant, amountCents]);
 
   const [staticQrDataUrl, setStaticQrDataUrl] = useState<string>('');
 
@@ -306,6 +341,12 @@ function PublicSlugBookingContent() {
                   setAutoConfirmed(false);
                   setClientName('');
                   setClientPhone('');
+                  fetch(`/api/tenants/${slug}?mode=public`)
+                    .then((r) => r.json())
+                    .then((json) => {
+                      if (json.organization) setTenant(json);
+                    })
+                    .catch(() => {});
                 }}
               >
                 Fazer Novo Agendamento
