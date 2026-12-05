@@ -81,8 +81,9 @@ export function generatePixCopyPaste(params: {
   const gui = tlv('00', 'br.gov.bcb.pix');
   const key = tlv('01', normalizePixKey(params.pixKey, params.pixKeyType));
   const merchantAccount = tlv('26', `${gui}${key}`);
-  const cleanTxid =
-    (params.txid ?? 'MARCAI01').replace(/[^a-zA-Z0-9]/g, '').slice(0, 25) || 'MARCAI01';
+  const cleanTxid = params.txid
+    ? params.txid.replace(/[^a-zA-Z0-9*]/g, '').slice(0, 25) || '***'
+    : '***';
   const txid = tlv('05', cleanTxid);
 
   const payload =

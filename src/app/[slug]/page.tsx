@@ -129,7 +129,7 @@ function PublicSlugBookingContent() {
       pixKeyType: tenant.payoutAccount.pix_key_type,
       merchantName: tenant.organization.name,
       amountCents,
-      txid: `MARCAI${slug.replace(/[^a-zA-Z0-9]/g, '').slice(0, 10).toUpperCase()}`,
+      txid: '***',
     });
   }, [tenant, amountCents, slug]);
 
