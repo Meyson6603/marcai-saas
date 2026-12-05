@@ -161,8 +161,8 @@ export default function HomePage() {
               </span>
               <h2 className="section__title">Planos simples para empresas de qualquer porte</h2>
               <p className="section__sub">
-                Produtos e preços já cadastrados na sua conta Stripe <strong>Marcaí</strong> em
-                Modo Teste.
+                Assinaturas recorrentes em BRL via Stripe com liberação imediata do painel e do link
+                público da sua empresa.
               </p>
             </div>
 

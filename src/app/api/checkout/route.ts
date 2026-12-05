@@ -40,7 +40,12 @@ export async function POST(request: NextRequest) {
 
     const companyName = (body.companyName ?? '').trim() || slug;
     const segment = (body.segment ?? '').trim() || 'barbearia';
-    const planTier = body.planId === 'pro' ? 'pro' : 'starter';
+    const matchedPlan = SAAS_PLANS.find(
+      (plan) => plan.id === body.planId || plan.stripePriceId === priceId
+    );
+    const planTier =
+      matchedPlan?.id ??
+      (body.planId === 'pro' ? 'pro' : body.planId === 'teste' ? 'teste' : 'starter');
 
     const supabase = getSupabaseAdmin();
     if (supabase) {
@@ -83,16 +88,30 @@ export async function POST(request: NextRequest) {
     const origin = request.nextUrl.origin;
 
     if (!secretKey) {
-      const matchedPlan = SAAS_PLANS.find((plan) => plan.stripePriceId === priceId);
       return NextResponse.json({
-        url: matchedPlan?.testPaymentLink ?? `${origin}/${slug}/painel?checkout=success`,
+        url: matchedPlan?.testPaymentLink || `${origin}/${slug}/painel?checkout=success`,
       });
     }
 
     const stripe = new Stripe(secretKey);
     const session = await stripe.checkout.sessions.create({
       mode: 'subscription',
-      line_items: [{ price: priceId, quantity: 1 }],
+      line_items: [
+        matchedPlan
+          ? {
+              price_data: {
+                currency: 'brl',
+                product_data: {
+                  name: matchedPlan.name,
+                  description: matchedPlan.description,
+                },
+                unit_amount: matchedPlan.priceCents,
+                recurring: { interval: 'month' },
+              },
+              quantity: 1,
+            }
+          : { price: priceId, quantity: 1 },
+      ],
       metadata: {
         slug,
         companyName,
