@@ -31,6 +31,13 @@ export async function GET(
     }
 
     if (mode === 'public') {
+      if (org.subscription_status !== 'active') {
+        return NextResponse.json(
+          { error: 'Esta empresa ainda não possui uma assinatura ativa.' },
+          { status: 402 }
+        );
+      }
+
       const [payoutRes, profRes, servRes] = await Promise.all([
         supabase
           .from('payout_accounts')
@@ -103,6 +110,13 @@ export async function GET(
       } catch {
         // Keep current status if session lookup fails
       }
+    }
+
+    if (currentOrg.subscription_status !== 'active') {
+      return NextResponse.json(
+        { error: 'Assinatura pendente. Conclua o pagamento do plano para liberar o painel.' },
+        { status: 402 }
+      );
     }
 
     const [payoutRes, profRes, servRes, apptRes] = await Promise.all([

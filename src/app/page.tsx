@@ -1,4 +1,3 @@
-import Link from 'next/link';
 import {
   Building2,
   CheckCircle2,
@@ -34,12 +33,12 @@ export default function HomePage() {
                 (Inter, Nubank, Itaú, Bradesco, Santander e outros).
               </p>
               <div className="hero__actions">
-                <Link href="/dashboard" className="btn btn-primary">
+                <a href="#planos" className="btn btn-primary">
                   <Building2 size={18} />
-                  Configurar Minha Empresa
-                </Link>
-                <a href="#planos" className="btn btn-outline">
-                  Ver Planos a partir de R$ 49/mês
+                  Escolher Plano e Começar
+                </a>
+                <a href="#pagamentos" className="btn btn-outline">
+                  Ver Pagamentos BR
                 </a>
               </div>
             </div>

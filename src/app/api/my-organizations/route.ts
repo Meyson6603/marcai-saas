@@ -17,6 +17,7 @@ export async function GET() {
     .from('organizations')
     .select('id, name, slug, segment, plan_tier, subscription_status, created_at')
     .eq('owner_user_id', userId)
+    .eq('subscription_status', 'active')
     .order('created_at', { ascending: false });
 
   if (error) {

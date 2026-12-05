@@ -56,36 +56,28 @@ export async function POST(request: NextRequest) {
 
     const supabaseAdmin = getSupabaseAdmin();
     if (supabaseAdmin) {
-      const { data: existing } = await supabaseAdmin
+      const { data: org, error: orgError } = await supabaseAdmin
         .from('organizations')
-        .select('id, owner_user_id')
+        .select('id, slug, owner_user_id, subscription_status')
         .eq('slug', slug)
         .maybeSingle();
 
-      if (existing && existing.owner_user_id !== userId) {
+      if (orgError) {
+        return NextResponse.json({ error: orgError.message }, { status: 500 });
+      }
+
+      if (!org || org.owner_user_id !== userId) {
         return NextResponse.json(
-          { error: 'Já existe outra empresa cadastrada com este nome/slug.' },
-          { status: 403 }
+          { error: 'Empresa não encontrada para sua conta. Contrate um plano antes de configurar.' },
+          { status: 404 }
         );
       }
 
-      const { data: org, error: orgError } = await supabaseAdmin
-        .from('organizations')
-        .upsert(
-          {
-            clerk_org_id: `tenant_${slug}`,
-            owner_user_id: userId,
-            name: body.organizationName.trim(),
-            slug,
-            segment: body.segment?.trim() || 'Serviços',
-          },
-          { onConflict: 'slug' }
-        )
-        .select('id, slug')
-        .single();
-
-      if (orgError) {
-        return NextResponse.json({ error: orgError.message }, { status: 500 });
+      if (org.subscription_status !== 'active') {
+        return NextResponse.json(
+          { error: 'Pagamento pendente. Conclua a assinatura do plano antes de configurar o banco.' },
+          { status: 402 }
+        );
       }
 
       const { error: payoutError } = await supabaseAdmin.from('payout_accounts').insert({

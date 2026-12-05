@@ -1,14 +1,29 @@
 'use client';
 
 import Link from 'next/link';
-import { CalendarCheck2, LayoutDashboard } from 'lucide-react';
+import { Building2, CalendarCheck2, PlusCircle } from 'lucide-react';
 import { SignInButton, SignUpButton, UserButton, useAuth } from '@clerk/nextjs';
 
 function ClerkAuthControls() {
   const { isSignedIn } = useAuth();
 
   if (isSignedIn) {
-    return <UserButton />;
+    return (
+      <UserButton>
+        <UserButton.MenuItems>
+          <UserButton.Link
+            label="Minhas Empresas"
+            labelIcon={<Building2 size={14} />}
+            href="/dashboard"
+          />
+          <UserButton.Link
+            label="Adicionar Empresa"
+            labelIcon={<PlusCircle size={14} />}
+            href="/#planos"
+          />
+        </UserButton.MenuItems>
+      </UserButton>
+    );
   }
 
   return (
@@ -47,11 +62,6 @@ export function Topbar() {
         </nav>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <Link href="/dashboard" className="btn btn-outline" style={{ padding: '10px 16px' }}>
-            <LayoutDashboard size={16} />
-            Painel
-          </Link>
-
           {hasClerk && <ClerkAuthControls />}
         </div>
       </div>
