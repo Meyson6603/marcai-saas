@@ -126,9 +126,10 @@ function PublicSlugBookingContent() {
     if (!tenant?.payoutAccount?.pix_key) return '';
     return generatePixCopyPaste({
       pixKey: tenant.payoutAccount.pix_key,
+      pixKeyType: tenant.payoutAccount.pix_key_type,
       merchantName: tenant.organization.name,
       amountCents,
-      txid: `MARCAI${slug.slice(0, 10).toUpperCase()}`,
+      txid: `MARCAI${slug.replace(/[^a-zA-Z0-9]/g, '').slice(0, 10).toUpperCase()}`,
     });
   }, [tenant, amountCents, slug]);
 

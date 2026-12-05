@@ -43,8 +43,30 @@ function crc16(payload: string): string {
   return crc.toString(16).toUpperCase().padStart(4, '0');
 }
 
+function normalizePixKey(pixKey: string, pixKeyType?: string): string {
+  const trimmed = pixKey.trim();
+  if (pixKeyType === 'telefone') {
+    const digits = trimmed.replace(/\D/g, '');
+    if (digits.length === 10 || digits.length === 11) {
+      return `+55${digits}`;
+    }
+    if ((digits.length === 12 || digits.length === 13) && digits.startsWith('55')) {
+      return `+${digits}`;
+    }
+    return trimmed.startsWith('+') ? trimmed : `+${digits}`;
+  }
+  if (pixKeyType === 'cpf' || pixKeyType === 'cnpj') {
+    return trimmed.replace(/\D/g, '');
+  }
+  if (pixKeyType === 'email') {
+    return trimmed.toLowerCase();
+  }
+  return trimmed;
+}
+
 export function generatePixCopyPaste(params: {
   pixKey: string;
+  pixKeyType?: string;
   merchantName: string;
   amountCents: number;
   txid?: string;
@@ -57,9 +79,11 @@ export function generatePixCopyPaste(params: {
     .slice(0, 25) || 'MARCAI';
   const amount = (params.amountCents / 100).toFixed(2);
   const gui = tlv('00', 'br.gov.bcb.pix');
-  const key = tlv('01', params.pixKey.trim());
+  const key = tlv('01', normalizePixKey(params.pixKey, params.pixKeyType));
   const merchantAccount = tlv('26', `${gui}${key}`);
-  const txid = tlv('05', (params.txid ?? 'MARCAI01').slice(0, 25));
+  const cleanTxid =
+    (params.txid ?? 'MARCAI01').replace(/[^a-zA-Z0-9]/g, '').slice(0, 25) || 'MARCAI01';
+  const txid = tlv('05', cleanTxid);
 
   const payload =
     tlv('00', '01') +
