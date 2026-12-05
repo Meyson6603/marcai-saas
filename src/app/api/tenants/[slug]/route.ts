@@ -172,7 +172,7 @@ export async function POST(
 
     const { data: org, error: orgError } = await supabase
       .from('organizations')
-      .select('id, owner_user_id')
+      .select('id, owner_user_id, subscription_status')
       .eq('slug', slug)
       .single();
 
@@ -184,6 +184,13 @@ export async function POST(
     const action = body.action as string;
 
     if (action === 'create_appointment') {
+      if (org.subscription_status !== 'active') {
+        return NextResponse.json(
+          { error: 'Esta empresa ainda não possui uma assinatura ativa.' },
+          { status: 402 }
+        );
+      }
+
       const serviceId = body.serviceId ? String(body.serviceId) : null;
       const professionalId = body.professionalId ? String(body.professionalId) : null;
       const clientName = String(body.clientName ?? '').trim();
@@ -191,9 +198,6 @@ export async function POST(
       const scheduledAt = String(body.scheduledAt ?? '');
       const amountCents = Number(body.amountCents ?? 0);
       const paymentMethod = String(body.paymentMethod ?? 'pix');
-      const paymentStatus = String(
-        body.paymentStatus ?? (paymentMethod === 'pix' ? 'paid' : 'pending')
-      );
 
       if (!clientName || !clientPhone || !scheduledAt) {
         return NextResponse.json(
@@ -221,8 +225,8 @@ export async function POST(
           scheduled_at: scheduledAt,
           amount_cents: amountCents,
           payment_method: paymentMethod,
-          payment_status: paymentStatus,
-          status: 'confirmed',
+          payment_status: 'pending',
+          status: 'pending_payment',
         })
         .select('*')
         .single();

@@ -123,7 +123,7 @@ function PublicSlugBookingContent() {
     });
   }, [tenant, amountCents, slug]);
 
-  const finalizeBooking = async (paid: boolean) => {
+  const finalizeBooking = async () => {
     if (!tenant || !effectiveTime) return;
     setSubmitting(true);
     setBookingError(null);
@@ -140,13 +140,12 @@ function PublicSlugBookingContent() {
         scheduledAt,
         amountCents,
         paymentMethod,
-        paymentStatus: paid ? 'paid' : 'pending',
       }),
     });
     const json = await res.json();
     setSubmitting(false);
     if (!res.ok) {
-      setBookingError(json.error ?? 'Não foi possível confirmar o agendamento.');
+      setBookingError(json.error ?? 'Não foi possível registrar o agendamento.');
       return;
     }
     setStep('confirmed');
@@ -163,7 +162,7 @@ function PublicSlugBookingContent() {
       setStep('pix_payment');
       return;
     }
-    await finalizeBooking(false);
+    await finalizeBooking();
   };
 
   return (
@@ -185,12 +184,15 @@ function PublicSlugBookingContent() {
             </div>
           ) : step === 'confirmed' ? (
             <div className="card card--highlight" style={{ textAlign: 'center', padding: 36 }}>
-              <CheckCircle2 size={46} color="#34d399" style={{ margin: '0 auto 14px' }} />
-              <h1 style={{ fontSize: '1.75rem', marginBottom: 8 }}>Horário Confirmado!</h1>
+              <CheckCircle2 size={46} color="#fbbf24" style={{ margin: '0 auto 14px' }} />
+              <h1 style={{ fontSize: '1.75rem', marginBottom: 8 }}>
+                Solicitação de Agendamento Enviada!
+              </h1>
               <p style={{ color: 'var(--text-muted)', marginBottom: 22 }}>
-                {clientName}, seu agendamento em <strong>{tenant.organization.name}</strong> foi
-                registrado para <strong>{date.split('-').reverse().join('/')}</strong> às{' '}
-                <strong>{effectiveTime}</strong>.
+                {clientName}, sua pré-reserva em <strong>{tenant.organization.name}</strong> foi
+                registrada para <strong>{date.split('-').reverse().join('/')}</strong> às{' '}
+                <strong>{effectiveTime}</strong> e está{' '}
+                <strong>aguardando a confirmação do pagamento pela empresa</strong>.
               </p>
               <button
                 type="button"
@@ -212,11 +214,12 @@ function PublicSlugBookingContent() {
                   Pagamento via Pix · {tenant.payoutAccount?.bank_name}
                 </span>
                 <h1 style={{ fontSize: '1.55rem' }}>
-                  Pague R$ {(amountCents / 100).toFixed(2)} para confirmar
+                  Pague R$ {(amountCents / 100).toFixed(2)} via Pix
                 </h1>
                 <p style={{ color: 'var(--text-muted)', fontSize: '0.92rem' }}>
                   Copie o código Pix abaixo e pague no aplicativo do seu banco. O valor vai direto
-                  para <strong>{tenant.organization.name}</strong>.
+                  para <strong>{tenant.organization.name}</strong>. O horário será confirmado após a
+                  empresa conferir o recebimento no banco.
                 </p>
               </div>
 
@@ -257,9 +260,9 @@ function PublicSlugBookingContent() {
                   className="btn btn-primary"
                   style={{ flex: 1 }}
                   disabled={submitting}
-                  onClick={() => finalizeBooking(true)}
+                  onClick={finalizeBooking}
                 >
-                  {submitting ? 'Confirmando...' : 'Já fiz o Pix — Confirmar Horário'}
+                  {submitting ? 'Enviando...' : 'Já fiz o Pix — Enviar para Confirmação'}
                 </button>
               </div>
             </div>

@@ -160,26 +160,36 @@ function TenantPainelContent() {
     setTimeout(() => setCopied(false), 2000);
   };
 
+  const showSavedFeedback = (message: string) => {
+    setFeedback(message);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   const handleAddProfessional = async (e: FormEvent) => {
     e.preventDefault();
     if (!profName.trim()) return;
     setSubmitting(true);
-    await fetch(`/api/tenants/${slug}`, {
+    setFeedback(null);
+    const res = await fetch(`/api/tenants/${slug}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ action: 'add_professional', name: profName, role: profRole }),
     });
-    setProfName('');
-    setProfRole('');
     setSubmitting(false);
-    await loadTenant();
+    if (res.ok) {
+      setProfName('');
+      setProfRole('');
+      showSavedFeedback('Profissional cadastrado com sucesso!');
+      await loadTenant();
+    }
   };
 
   const handleAddService = async (e: FormEvent) => {
     e.preventDefault();
     if (!servName.trim()) return;
     setSubmitting(true);
-    await fetch(`/api/tenants/${slug}`, {
+    setFeedback(null);
+    const res = await fetch(`/api/tenants/${slug}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -189,15 +199,19 @@ function TenantPainelContent() {
         priceReais: Number(servPrice),
       }),
     });
-    setServName('');
     setSubmitting(false);
-    await loadTenant();
+    if (res.ok) {
+      setServName('');
+      showSavedFeedback('Serviço cadastrado com sucesso!');
+      await loadTenant();
+    }
   };
 
   const handleSaveHours = async (e: FormEvent) => {
     e.preventDefault();
     setSubmitting(true);
-    await fetch(`/api/tenants/${slug}`, {
+    setFeedback(null);
+    const res = await fetch(`/api/tenants/${slug}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -208,8 +222,10 @@ function TenantPainelContent() {
       }),
     });
     setSubmitting(false);
-    setFeedback('Horários de funcionamento atualizados!');
-    await loadTenant();
+    if (res.ok) {
+      showSavedFeedback('Horários de funcionamento atualizados com sucesso!');
+      await loadTenant();
+    }
   };
 
   const handleSaveBank = async (e: FormEvent) => {
@@ -231,7 +247,7 @@ function TenantPainelContent() {
     });
     setSubmitting(false);
     if (res.ok) {
-      setFeedback('Banco e meios de pagamento salvos com sucesso!');
+      showSavedFeedback('Banco e meios de pagamento salvos com sucesso!');
       await loadTenant();
     }
   };
@@ -241,7 +257,7 @@ function TenantPainelContent() {
     status: string,
     paymentStatus?: string
   ) => {
-    await fetch(`/api/tenants/${slug}`, {
+    const res = await fetch(`/api/tenants/${slug}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -251,7 +267,14 @@ function TenantPainelContent() {
         paymentStatus,
       }),
     });
-    await loadTenant();
+    if (res.ok) {
+      showSavedFeedback(
+        paymentStatus === 'paid'
+          ? 'Pagamento confirmado e horário liberado!'
+          : 'Status do agendamento atualizado!'
+      );
+      await loadTenant();
+    }
   };
 
   const toggleMethod = (id: PaymentMethodId) => {
@@ -407,21 +430,35 @@ function TenantPainelContent() {
                             </div>
                             <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
                               <span className="pill" style={{ marginBottom: 0 }}>
-                                {appt.payment_status === 'paid' ? 'Pago' : 'Pendente'} · {appt.status}
+                                {appt.payment_status === 'paid'
+                                  ? 'Pago · Confirmado'
+                                  : appt.status === 'cancelled'
+                                    ? 'Cancelado'
+                                    : 'Aguardando confirmação do Pix'}
                               </span>
-                              {appt.payment_status !== 'paid' && (
-                                <button
-                                  type="button"
-                                  className="btn btn-outline"
-                                  style={{ padding: '6px 12px', fontSize: '0.8rem' }}
-                                  onClick={() =>
-                                    handleUpdateAppointment(appt.id, appt.status, 'paid')
-                                  }
-                                >
-                                  Confirmar Pago
-                                </button>
+                              {appt.payment_status !== 'paid' && appt.status !== 'cancelled' && (
+                                <>
+                                  <button
+                                    type="button"
+                                    className="btn btn-primary"
+                                    style={{ padding: '6px 12px', fontSize: '0.8rem' }}
+                                    onClick={() =>
+                                      handleUpdateAppointment(appt.id, 'confirmed', 'paid')
+                                    }
+                                  >
+                                    Confirmar Pix Recebido
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="btn btn-outline"
+                                    style={{ padding: '6px 12px', fontSize: '0.8rem' }}
+                                    onClick={() => handleUpdateAppointment(appt.id, 'cancelled')}
+                                  >
+                                    Cancelar
+                                  </button>
+                                </>
                               )}
-                              {appt.status !== 'completed' && (
+                              {appt.payment_status === 'paid' && appt.status !== 'completed' && (
                                 <button
                                   type="button"
                                   className="btn btn-outline"
