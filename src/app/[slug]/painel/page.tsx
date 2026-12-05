@@ -47,6 +47,7 @@ interface TenantData {
     account_holder: string;
     document: string;
     accepted_methods: PaymentMethodId[];
+    mercadopago_access_token?: string | null;
   } | null;
   professionals: Array<{ id: string; name: string; role: string | null }>;
   services: Array<{
@@ -99,6 +100,7 @@ function TenantPainelContent() {
   const [accountHolder, setAccountHolder] = useState('');
   const [document, setDocument] = useState('');
   const [acceptedMethods, setAcceptedMethods] = useState<PaymentMethodId[]>(['pix', 'cartao_credito']);
+  const [mpToken, setMpToken] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
   const applyTenantData = useCallback((json: TenantData) => {
@@ -243,10 +245,12 @@ function TenantPainelContent() {
         accountHolder,
         document,
         acceptedMethods,
+        mercadopagoAccessToken: mpToken,
       }),
     });
     setSubmitting(false);
     if (res.ok) {
+      setMpToken('');
       showSavedFeedback('Banco e meios de pagamento salvos com sucesso!');
       await loadTenant();
     }
@@ -737,6 +741,64 @@ function TenantPainelContent() {
                         </button>
                       );
                     })}
+                  </div>
+
+                  <div
+                    style={{
+                      padding: 18,
+                      borderRadius: 12,
+                      border: '1px solid var(--border)',
+                      background: 'rgba(16, 185, 129, 0.04)',
+                      display: 'grid',
+                      gap: 12,
+                    }}
+                  >
+                    <div
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        gap: 10,
+                        flexWrap: 'wrap',
+                      }}
+                    >
+                      <h3 style={{ fontSize: '1.02rem' }}>
+                        Baixa 100% Automática via Mercado Pago (Opcional)
+                      </h3>
+                      {data.payoutAccount?.mercadopago_access_token && (
+                        <span className="pill" style={{ marginBottom: 0 }}>
+                          <CheckCircle2 size={14} color="#34d399" />
+                          Conectado (Baixa Automática Ativa)
+                        </span>
+                      )}
+                    </div>
+                    <p style={{ color: 'var(--text-muted)', fontSize: '0.86rem' }}>
+                      Para confirmar agendamentos via Pix sozinho em segundos (sem precisar conferir
+                      no app do banco): acesse{' '}
+                      <strong>mercadopago.com.br/developers/panel/app</strong>, crie/abra sua
+                      aplicação, vá em <strong>Credenciais de produção</strong> e cole o{' '}
+                      <strong>Access Token</strong> abaixo.
+                    </p>
+                    <div className="field">
+                      <label htmlFor="b-mp-token">
+                        Access Token de Produção do Mercado Pago{' '}
+                        {data.payoutAccount?.mercadopago_access_token
+                          ? '(já configurado — preencha apenas para substituir)'
+                          : '(opcional)'}
+                      </label>
+                      <input
+                        id="b-mp-token"
+                        type="password"
+                        className="input"
+                        placeholder={
+                          data.payoutAccount?.mercadopago_access_token
+                            ? 'APP_USR-... (salvo com segurança)'
+                            : 'APP_USR-...'
+                        }
+                        value={mpToken}
+                        onChange={(e) => setMpToken(e.target.value)}
+                      />
+                    </div>
                   </div>
 
                   <div style={{ display: 'flex', justifyContent: 'flex-end' }}>

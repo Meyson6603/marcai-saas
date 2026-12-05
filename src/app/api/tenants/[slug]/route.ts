@@ -30,6 +30,79 @@ export async function GET(
       return NextResponse.json({ error: 'Empresa não encontrada.' }, { status: 404 });
     }
 
+    if (mode === 'check_payment') {
+      const appointmentId = request.nextUrl.searchParams.get('appointmentId') ?? '';
+      if (!appointmentId) {
+        return NextResponse.json({ error: 'appointmentId é obrigatório.' }, { status: 400 });
+      }
+
+      const { data: appt } = await supabase
+        .from('appointments')
+        .select('id, status, payment_status, external_payment_id')
+        .eq('id', appointmentId)
+        .eq('organization_id', org.id)
+        .maybeSingle();
+
+      if (!appt) {
+        return NextResponse.json({ error: 'Agendamento não encontrado.' }, { status: 404 });
+      }
+
+      if (appt.payment_status === 'paid' && appt.status === 'confirmed') {
+        return NextResponse.json({
+          paid: true,
+          status: appt.status,
+          payment_status: appt.payment_status,
+        });
+      }
+
+      if (appt.external_payment_id) {
+        const { data: payout } = await supabase
+          .from('payout_accounts')
+          .select('mercadopago_access_token')
+          .eq('organization_id', org.id)
+          .order('created_at', { ascending: false })
+          .limit(1)
+          .maybeSingle();
+
+        const mpToken = payout?.mercadopago_access_token?.trim();
+        if (mpToken) {
+          try {
+            const mpRes = await fetch(
+              `https://api.mercadopago.com/v1/payments/${encodeURIComponent(appt.external_payment_id)}`,
+              {
+                headers: { Authorization: `Bearer ${mpToken}` },
+                cache: 'no-store',
+              }
+            );
+            if (mpRes.ok) {
+              const mpData = (await mpRes.json()) as { status?: string };
+              if (mpData.status === 'approved') {
+                await supabase
+                  .from('appointments')
+                  .update({ payment_status: 'paid', status: 'confirmed' })
+                  .eq('id', appt.id)
+                  .eq('organization_id', org.id);
+
+                return NextResponse.json({
+                  paid: true,
+                  status: 'confirmed',
+                  payment_status: 'paid',
+                });
+              }
+            }
+          } catch {
+            // Keep pending if temporary network error
+          }
+        }
+      }
+
+      return NextResponse.json({
+        paid: false,
+        status: appt.status,
+        payment_status: appt.payment_status,
+      });
+    }
+
     if (mode === 'public') {
       if (org.subscription_status !== 'active') {
         return NextResponse.json(
@@ -41,7 +114,7 @@ export async function GET(
       const [payoutRes, profRes, servRes] = await Promise.all([
         supabase
           .from('payout_accounts')
-          .select('bank_name, pix_key_type, pix_key, accepted_methods')
+          .select('bank_name, pix_key_type, pix_key, accepted_methods, mercadopago_access_token')
           .eq('organization_id', org.id)
           .order('created_at', { ascending: false })
           .limit(1),
@@ -67,7 +140,15 @@ export async function GET(
           close_hour: org.close_hour,
           slot_interval_minutes: org.slot_interval_minutes,
         },
-        payoutAccount: payoutRes.data?.[0] ?? null,
+        payoutAccount: payoutRes.data?.[0]
+          ? {
+              bank_name: payoutRes.data[0].bank_name,
+              pix_key_type: payoutRes.data[0].pix_key_type,
+              pix_key: payoutRes.data[0].pix_key,
+              accepted_methods: payoutRes.data[0].accepted_methods,
+              has_mercadopago: Boolean(payoutRes.data[0].mercadopago_access_token?.trim()),
+            }
+          : null,
         professionals: profRes.data ?? [],
         services: servRes.data ?? [],
       });
@@ -172,7 +253,7 @@ export async function POST(
 
     const { data: org, error: orgError } = await supabase
       .from('organizations')
-      .select('id, owner_user_id, subscription_status')
+      .select('id, name, owner_user_id, subscription_status')
       .eq('slug', slug)
       .single();
 
@@ -214,6 +295,71 @@ export async function POST(
         );
       }
 
+      let externalPaymentId: string | null = null;
+      let mercadopagoData: { paymentId: string; qrCode: string; qrCodeBase64: string } | null =
+        null;
+
+      if (paymentMethod === 'pix') {
+        const { data: payout } = await supabase
+          .from('payout_accounts')
+          .select('mercadopago_access_token')
+          .eq('organization_id', org.id)
+          .order('created_at', { ascending: false })
+          .limit(1)
+          .maybeSingle();
+
+        const mpToken = payout?.mercadopago_access_token?.trim();
+        if (mpToken) {
+          const mpRes = await fetch('https://api.mercadopago.com/v1/payments', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${mpToken}`,
+              'X-Idempotency-Key': crypto.randomUUID(),
+            },
+            body: JSON.stringify({
+              transaction_amount: Number((amountCents / 100).toFixed(2)),
+              description: `Agendamento ${org.name} - ${clientName}`,
+              payment_method_id: 'pix',
+              payer: {
+                email: `cliente+${Date.now()}@marcai.app`,
+                first_name: clientName.split(' ')[0] || clientName,
+              },
+              notification_url: `${request.nextUrl.origin}/api/webhooks/mercadopago/${slug}`,
+            }),
+          });
+
+          const mpJson = (await mpRes.json()) as {
+            id?: number | string;
+            message?: string;
+            point_of_interaction?: {
+              transaction_data?: {
+                qr_code?: string;
+                qr_code_base64?: string;
+              };
+            };
+          };
+
+          if (!mpRes.ok || !mpJson.id) {
+            return NextResponse.json(
+              {
+                error:
+                  mpJson.message ||
+                  'Erro ao gerar cobrança Pix no Mercado Pago. Confira o Access Token no painel.',
+              },
+              { status: 400 }
+            );
+          }
+
+          externalPaymentId = String(mpJson.id);
+          mercadopagoData = {
+            paymentId: externalPaymentId,
+            qrCode: mpJson.point_of_interaction?.transaction_data?.qr_code ?? '',
+            qrCodeBase64: mpJson.point_of_interaction?.transaction_data?.qr_code_base64 ?? '',
+          };
+        }
+      }
+
       const { data, error } = await supabase
         .from('appointments')
         .insert({
@@ -227,11 +373,12 @@ export async function POST(
           payment_method: paymentMethod,
           payment_status: 'pending',
           status: 'pending_payment',
+          external_payment_id: externalPaymentId,
         })
         .select('*')
         .single();
       if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-      return NextResponse.json({ appointment: data });
+      return NextResponse.json({ appointment: data, mercadopago: mercadopagoData });
     }
 
     const { userId } = await auth();
@@ -312,12 +459,33 @@ export async function POST(
       const accountHolder = String(body.accountHolder ?? '').trim();
       const document = String(body.document ?? '').trim();
       const acceptedMethods = (body.acceptedMethods ?? ['pix']) as PaymentMethodId[];
+      const incomingMpToken =
+        typeof body.mercadopagoAccessToken === 'string'
+          ? body.mercadopagoAccessToken.trim()
+          : '';
+      const clearMercadopago = body.clearMercadopago === true;
 
       if (!pixKey || !accountHolder || !document) {
         return NextResponse.json(
           { error: 'Preencha chave Pix, titular e CPF/CNPJ.' },
           { status: 400 }
         );
+      }
+
+      let finalMpToken: string | null = null;
+      if (!clearMercadopago) {
+        if (incomingMpToken) {
+          finalMpToken = incomingMpToken;
+        } else {
+          const { data: prevPayout } = await supabase
+            .from('payout_accounts')
+            .select('mercadopago_access_token')
+            .eq('organization_id', org.id)
+            .order('created_at', { ascending: false })
+            .limit(1)
+            .maybeSingle();
+          finalMpToken = prevPayout?.mercadopago_access_token ?? null;
+        }
       }
 
       const { data, error } = await supabase
@@ -331,6 +499,7 @@ export async function POST(
           account_holder: accountHolder,
           document,
           accepted_methods: acceptedMethods,
+          mercadopago_access_token: finalMpToken,
           is_default: true,
         })
         .select('*')

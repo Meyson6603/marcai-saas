@@ -22,6 +22,7 @@ interface PublicTenant {
     pix_key_type: string;
     pix_key: string;
     accepted_methods: string[];
+    has_mercadopago?: boolean;
   } | null;
   professionals: Array<{ id: string; name: string; role: string | null }>;
   services: Array<{ id: string; name: string; duration_minutes: number; price_cents: number }>;
@@ -70,6 +71,13 @@ function PublicSlugBookingContent() {
   const [copiedPix, setCopiedPix] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [bookingError, setBookingError] = useState<string | null>(null);
+  const [mpPix, setMpPix] = useState<{
+    appointmentId: string;
+    qrCode: string;
+    qrCodeBase64: string;
+  } | null>(null);
+  const [autoConfirmed, setAutoConfirmed] = useState(false);
+  const [checkingPayment, setCheckingPayment] = useState(false);
 
   useEffect(() => {
     fetch(`/api/tenants/${slug}?mode=public`)
@@ -123,7 +131,7 @@ function PublicSlugBookingContent() {
     });
   }, [tenant, amountCents, slug]);
 
-  const finalizeBooking = async () => {
+  const finalizeBooking = async (goToAutoPix = false) => {
     if (!tenant || !effectiveTime) return;
     setSubmitting(true);
     setBookingError(null);
@@ -148,8 +156,64 @@ function PublicSlugBookingContent() {
       setBookingError(json.error ?? 'Não foi possível registrar o agendamento.');
       return;
     }
+
+    if (goToAutoPix && json.mercadopago?.qrCode && json.appointment?.id) {
+      setMpPix({
+        appointmentId: json.appointment.id,
+        qrCode: json.mercadopago.qrCode,
+        qrCodeBase64: json.mercadopago.qrCodeBase64 ?? '',
+      });
+      setAutoConfirmed(false);
+      setStep('pix_payment');
+      return;
+    }
+
+    setAutoConfirmed(false);
     setStep('confirmed');
   };
+
+  const checkMpPaymentNow = async (appointmentId: string) => {
+    setCheckingPayment(true);
+    setBookingError(null);
+    try {
+      const res = await fetch(
+        `/api/tenants/${slug}?mode=check_payment&appointmentId=${encodeURIComponent(appointmentId)}`
+      );
+      const json = await res.json();
+      if (json.paid) {
+        setAutoConfirmed(true);
+        setStep('confirmed');
+      } else {
+        setBookingError(
+          'Pagamento ainda não identificado pelo Mercado Pago. Aguarde alguns segundos após transferir.'
+        );
+      }
+    } catch {
+      setBookingError('Falha ao consultar status do Pix.');
+    } finally {
+      setCheckingPayment(false);
+    }
+  };
+
+  useEffect(() => {
+    if (step !== 'pix_payment' || !mpPix?.appointmentId) return;
+    const timer = setInterval(async () => {
+      try {
+        const res = await fetch(
+          `/api/tenants/${slug}?mode=check_payment&appointmentId=${encodeURIComponent(mpPix.appointmentId)}`
+        );
+        const json = await res.json();
+        if (json.paid) {
+          setAutoConfirmed(true);
+          setStep('confirmed');
+        }
+      } catch {
+        // Retry on next interval
+      }
+    }, 3000);
+
+    return () => clearInterval(timer);
+  }, [step, mpPix, slug]);
 
   const handleSubmitForm = async (e: FormEvent) => {
     e.preventDefault();
@@ -158,11 +222,16 @@ function PublicSlugBookingContent() {
       return;
     }
     setBookingError(null);
+    if (paymentMethod === 'pix' && tenant?.payoutAccount?.has_mercadopago) {
+      await finalizeBooking(true);
+      return;
+    }
     if (paymentMethod === 'pix' && tenant?.payoutAccount?.pix_key) {
+      setMpPix(null);
       setStep('pix_payment');
       return;
     }
-    await finalizeBooking();
+    await finalizeBooking(false);
   };
 
   return (
@@ -184,21 +253,40 @@ function PublicSlugBookingContent() {
             </div>
           ) : step === 'confirmed' ? (
             <div className="card card--highlight" style={{ textAlign: 'center', padding: 36 }}>
-              <CheckCircle2 size={46} color="#fbbf24" style={{ margin: '0 auto 14px' }} />
+              <CheckCircle2
+                size={46}
+                color={autoConfirmed ? '#34d399' : '#fbbf24'}
+                style={{ margin: '0 auto 14px' }}
+              />
               <h1 style={{ fontSize: '1.75rem', marginBottom: 8 }}>
-                Solicitação de Agendamento Enviada!
+                {autoConfirmed
+                  ? 'Pagamento Aprovado · Horário Confirmado!'
+                  : 'Solicitação de Agendamento Enviada!'}
               </h1>
               <p style={{ color: 'var(--text-muted)', marginBottom: 22 }}>
-                {clientName}, sua pré-reserva em <strong>{tenant.organization.name}</strong> foi
-                registrada para <strong>{date.split('-').reverse().join('/')}</strong> às{' '}
-                <strong>{effectiveTime}</strong> e está{' '}
-                <strong>aguardando a confirmação do pagamento pela empresa</strong>.
+                {autoConfirmed ? (
+                  <>
+                    {clientName}, seu Pix foi confirmado automaticamente! Seu horário em{' '}
+                    <strong>{tenant.organization.name}</strong> está garantido para{' '}
+                    <strong>{date.split('-').reverse().join('/')}</strong> às{' '}
+                    <strong>{effectiveTime}</strong>.
+                  </>
+                ) : (
+                  <>
+                    {clientName}, sua pré-reserva em <strong>{tenant.organization.name}</strong> foi
+                    registrada para <strong>{date.split('-').reverse().join('/')}</strong> às{' '}
+                    <strong>{effectiveTime}</strong> e está{' '}
+                    <strong>aguardando a confirmação do pagamento pela empresa</strong>.
+                  </>
+                )}
               </p>
               <button
                 type="button"
                 className="btn btn-outline"
                 onClick={() => {
                   setStep('form');
+                  setMpPix(null);
+                  setAutoConfirmed(false);
                   setClientName('');
                   setClientPhone('');
                 }}
@@ -211,17 +299,46 @@ function PublicSlugBookingContent() {
               <div>
                 <span className="pill">
                   <QrCode size={14} />
-                  Pagamento via Pix · {tenant.payoutAccount?.bank_name}
+                  {mpPix
+                    ? 'Pix Automático · Mercado Pago'
+                    : `Pagamento via Pix · ${tenant.payoutAccount?.bank_name}`}
                 </span>
                 <h1 style={{ fontSize: '1.55rem' }}>
                   Pague R$ {(amountCents / 100).toFixed(2)} via Pix
                 </h1>
                 <p style={{ color: 'var(--text-muted)', fontSize: '0.92rem' }}>
-                  Copie o código Pix abaixo e pague no aplicativo do seu banco. O valor vai direto
-                  para <strong>{tenant.organization.name}</strong>. O horário será confirmado após a
-                  empresa conferir o recebimento no banco.
+                  {mpPix ? (
+                    <>
+                      Escaneie o QR Code ou copie o código Pix abaixo. Assim que o pagamento for
+                      concluído no seu banco, esta tela confirma o horário{' '}
+                      <strong>automaticamente</strong> em poucos segundos.
+                    </>
+                  ) : (
+                    <>
+                      Copie o código Pix abaixo e pague no aplicativo do seu banco. O valor vai
+                      direto para <strong>{tenant.organization.name}</strong>. O horário será
+                      confirmado após a empresa conferir o recebimento no banco.
+                    </>
+                  )}
                 </p>
               </div>
+
+              {mpPix?.qrCodeBase64 && (
+                <div style={{ display: 'flex', justifyContent: 'center' }}>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={`data:image/png;base64,${mpPix.qrCodeBase64}`}
+                    alt="QR Code Pix"
+                    style={{
+                      width: 210,
+                      height: 210,
+                      borderRadius: 12,
+                      background: '#fff',
+                      padding: 10,
+                    }}
+                  />
+                </div>
+              )}
 
               <div
                 style={{
@@ -235,14 +352,14 @@ function PublicSlugBookingContent() {
                   color: 'var(--emerald-soft)',
                 }}
               >
-                {pixPayload}
+                {mpPix ? mpPix.qrCode : pixPayload}
               </div>
 
               <button
                 type="button"
                 className="btn btn-outline"
                 onClick={() => {
-                  navigator.clipboard.writeText(pixPayload);
+                  navigator.clipboard.writeText(mpPix ? mpPix.qrCode : pixPayload);
                   setCopiedPix(true);
                   setTimeout(() => setCopiedPix(false), 2000);
                 }}
@@ -251,19 +368,55 @@ function PublicSlugBookingContent() {
                 {copiedPix ? 'Código Pix Copiado!' : 'Copiar Código Pix (Copia e Cola)'}
               </button>
 
+              {bookingError && (
+                <div
+                  style={{
+                    padding: '10px 14px',
+                    borderRadius: 10,
+                    background: 'rgba(239, 68, 68, 0.12)',
+                    border: '1px solid rgba(239, 68, 68, 0.35)',
+                    color: '#fca5a5',
+                    fontSize: '0.88rem',
+                  }}
+                >
+                  {bookingError}
+                </div>
+              )}
+
               <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-                <button type="button" className="btn btn-outline" onClick={() => setStep('form')}>
-                  Voltar
-                </button>
                 <button
                   type="button"
-                  className="btn btn-primary"
-                  style={{ flex: 1 }}
-                  disabled={submitting}
-                  onClick={finalizeBooking}
+                  className="btn btn-outline"
+                  onClick={() => {
+                    setStep('form');
+                    setMpPix(null);
+                  }}
                 >
-                  {submitting ? 'Enviando...' : 'Já fiz o Pix — Enviar para Confirmação'}
+                  Voltar
                 </button>
+                {mpPix ? (
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    style={{ flex: 1 }}
+                    disabled={checkingPayment}
+                    onClick={() => checkMpPaymentNow(mpPix.appointmentId)}
+                  >
+                    {checkingPayment
+                      ? 'Verificando no Mercado Pago...'
+                      : 'Já paguei — Verificar Agora'}
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    style={{ flex: 1 }}
+                    disabled={submitting}
+                    onClick={() => finalizeBooking(false)}
+                  >
+                    {submitting ? 'Enviando...' : 'Já fiz o Pix — Enviar para Confirmação'}
+                  </button>
+                )}
               </div>
             </div>
           ) : (
