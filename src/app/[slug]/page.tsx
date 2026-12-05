@@ -6,6 +6,7 @@ import { useParams } from 'next/navigation';
 import { CalendarCheck2, Check, CheckCircle2, Copy, Landmark, QrCode } from 'lucide-react';
 import { Topbar } from '@/components/Topbar';
 import { generatePixCopyPaste } from '@/lib/pix-brcode';
+import QRCode from 'qrcode';
 
 interface PublicTenant {
   organization: {
@@ -130,6 +131,21 @@ function PublicSlugBookingContent() {
       txid: `MARCAI${slug.slice(0, 10).toUpperCase()}`,
     });
   }, [tenant, amountCents, slug]);
+
+  const [staticQrDataUrl, setStaticQrDataUrl] = useState<string>('');
+
+  useEffect(() => {
+    if (!pixPayload) return;
+    let active = true;
+    QRCode.toDataURL(pixPayload, { width: 220, margin: 1 })
+      .then((url) => {
+        if (active) setStaticQrDataUrl(url);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [pixPayload]);
 
   const finalizeBooking = async (goToAutoPix = false) => {
     if (!tenant || !effectiveTime) return;
@@ -315,19 +331,23 @@ function PublicSlugBookingContent() {
                     </>
                   ) : (
                     <>
-                      Copie o código Pix abaixo e pague no aplicativo do seu banco. O valor vai
-                      direto para <strong>{tenant.organization.name}</strong>. O horário será
-                      confirmado após a empresa conferir o recebimento no banco.
+                      Escaneie o QR Code ou copie o código Pix abaixo e pague no aplicativo do seu
+                      banco. O valor vai direto para <strong>{tenant.organization.name}</strong>. O
+                      horário será confirmado após a empresa conferir o recebimento no banco.
                     </>
                   )}
                 </p>
               </div>
 
-              {mpPix?.qrCodeBase64 && (
+              {(mpPix?.qrCodeBase64 || (!mpPix && staticQrDataUrl)) && (
                 <div style={{ display: 'flex', justifyContent: 'center' }}>
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
-                    src={`data:image/png;base64,${mpPix.qrCodeBase64}`}
+                    src={
+                      mpPix?.qrCodeBase64
+                        ? `data:image/png;base64,${mpPix.qrCodeBase64}`
+                        : staticQrDataUrl
+                    }
                     alt="QR Code Pix"
                     style={{
                       width: 210,
