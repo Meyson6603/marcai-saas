@@ -136,7 +136,7 @@ function TenantPainelContent() {
     }
   };
 
-  const applyTenantData = useCallback((json: TenantData) => {
+  const applyTenantData = useCallback((json: TenantData, syncForm = true) => {
     const incomingIds = new Set(json.appointments.map((a) => a.id));
     if (knownApptIdsRef.current === null) {
       knownApptIdsRef.current = incomingIds;
@@ -158,6 +158,7 @@ function TenantPainelContent() {
     }
 
     setData(json);
+    if (!syncForm) return;
     setOpenHour(json.organization.open_hour ?? '09:00');
     setCloseHour(json.organization.close_hour ?? '19:00');
     setSlotInterval(String(json.organization.slot_interval_minutes ?? 45));
@@ -173,11 +174,14 @@ function TenantPainelContent() {
     }
   }, []);
 
-  const loadTenant = useCallback(async () => {
-    const res = await fetch(`/api/tenants/${slug}`);
-    const json = await res.json();
-    if (res.ok) applyTenantData(json);
-  }, [slug, applyTenantData]);
+  const loadTenant = useCallback(
+    async (syncForm = true) => {
+      const res = await fetch(`/api/tenants/${slug}`);
+      const json = await res.json();
+      if (res.ok) applyTenantData(json, syncForm);
+    },
+    [slug, applyTenantData]
+  );
 
   useEffect(() => {
     if (!isLoaded || !isSignedIn) {
@@ -214,7 +218,7 @@ function TenantPainelContent() {
   useEffect(() => {
     if (!isLoaded || !isSignedIn || !data) return;
     const interval = setInterval(() => {
-      loadTenant();
+      loadTenant(false);
     }, 10000);
     return () => clearInterval(interval);
   }, [isLoaded, isSignedIn, data, loadTenant]);
