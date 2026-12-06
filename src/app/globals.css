@@ -316,3 +316,57 @@ button {
     display: none;
   }
 }
+
+/* Tema rosado exclusivo de teste para /studios-isabelle */
+.salon-theme-isabelle {
+  --bg: #1b0b15;
+  --bg-elevated: rgba(34, 14, 26, 0.9);
+  --bg-card: rgba(32, 13, 25, 0.86);
+  --border: rgba(244, 114, 182, 0.24);
+  --border-accent: rgba(244, 114, 182, 0.55);
+  --emerald: #ec4899;
+  --emerald-soft: #f9a8d4;
+  --text: #fdf2f8;
+  --text-muted: #f5d0fe;
+  min-height: calc(100vh - 72px);
+  background-image:
+    linear-gradient(180deg, rgba(28, 10, 22, 0.58), rgba(18, 6, 14, 0.82)),
+    url('/themes/studios-isabelle-bg.jpg');
+  background-size: cover;
+  background-position: center;
+  background-attachment: fixed;
+}
+
+.salon-theme-isabelle .card {
+  background: rgba(29, 12, 23, 0.86);
+  backdrop-filter: blur(14px);
+  border-color: rgba(244, 114, 182, 0.32);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.52);
+}
+
+.salon-theme-isabelle .btn-primary {
+  background: linear-gradient(135deg, #ec4899, #db2777);
+  color: #ffffff;
+  box-shadow: 0 10px 26px rgba(236, 72, 153, 0.38);
+}
+
+.salon-theme-isabelle .btn-primary:hover {
+  background: linear-gradient(135deg, #f472b6, #ec4899);
+}
+
+.salon-theme-isabelle .pill {
+  background: rgba(236, 72, 153, 0.18);
+  border-color: rgba(244, 114, 182, 0.45);
+  color: #fbcfe8;
+}
+
+.salon-theme-isabelle .input,
+.salon-theme-isabelle .select {
+  background: rgba(18, 7, 14, 0.78);
+  border-color: rgba(244, 114, 182, 0.28);
+}
+
+.salon-theme-isabelle .input:focus,
+.salon-theme-isabelle .select:focus {
+  border-color: #f472b6;
+}

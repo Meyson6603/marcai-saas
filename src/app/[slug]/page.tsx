@@ -303,10 +303,15 @@ function PublicSlugBookingContent() {
     await finalizeBooking(false);
   };
 
+  const isSalonTheme = slug === 'studios-isabelle';
+
   return (
     <>
       <Topbar />
-      <main className="section" style={{ borderTop: 'none', paddingTop: 44 }}>
+      <main
+        className={isSalonTheme ? 'section salon-theme-isabelle' : 'section'}
+        style={{ borderTop: 'none', paddingTop: 44 }}
+      >
         <div className="container" style={{ maxWidth: 720 }}>
           {loading ? (
             <div className="card">Carregando site da empresa...</div>
