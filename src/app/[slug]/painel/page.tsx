@@ -38,6 +38,7 @@ interface TenantData {
     open_hour: string;
     close_hour: string;
     slot_interval_minutes: number;
+    notification_email?: string | null;
   };
   payoutAccount: {
     bank_code: string;
@@ -93,6 +94,7 @@ function TenantPainelContent() {
   const [openHour, setOpenHour] = useState('09:00');
   const [closeHour, setCloseHour] = useState('19:00');
   const [slotInterval, setSlotInterval] = useState('45');
+  const [notificationEmail, setNotificationEmail] = useState('');
 
   const [bankCode, setBankCode] = useState('077');
   const [pixKeyType, setPixKeyType] = useState<PixKeyType>('cnpj');
@@ -108,6 +110,7 @@ function TenantPainelContent() {
     setOpenHour(json.organization.open_hour ?? '09:00');
     setCloseHour(json.organization.close_hour ?? '19:00');
     setSlotInterval(String(json.organization.slot_interval_minutes ?? 45));
+    setNotificationEmail(json.organization.notification_email ?? '');
     if (json.payoutAccount) {
       setBankCode(json.payoutAccount.bank_code);
       setPixKeyType(json.payoutAccount.pix_key_type);
@@ -221,6 +224,7 @@ function TenantPainelContent() {
         openHour,
         closeHour,
         slotIntervalMinutes: Number(slotInterval),
+        notificationEmail,
       }),
     });
     setSubmitting(false);
@@ -644,6 +648,19 @@ function TenantPainelContent() {
                           <option value="60">60 minutos</option>
                         </select>
                       </div>
+                    </div>
+                    <div className="field">
+                      <label htmlFor="notif-email">
+                        E-mail para receber avisos de novos agendamentos (opcional)
+                      </label>
+                      <input
+                        id="notif-email"
+                        type="email"
+                        className="input"
+                        placeholder="Deixe em branco para usar o e-mail da sua conta"
+                        value={notificationEmail}
+                        onChange={(e) => setNotificationEmail(e.target.value)}
+                      />
                     </div>
                     <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
                       <button type="submit" className="btn btn-primary" disabled={submitting}>

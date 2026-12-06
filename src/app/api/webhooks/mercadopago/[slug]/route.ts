@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { sendAppointmentNotificationEmail } from '@/lib/notifications';
 import { getSupabaseAdmin } from '@/lib/supabase';
 
 export async function POST(
@@ -29,7 +30,7 @@ export async function POST(
 
     const { data: org } = await supabase
       .from('organizations')
-      .select('id')
+      .select('id, name, owner_user_id, notification_email')
       .eq('slug', slug)
       .maybeSingle();
 
@@ -61,11 +62,43 @@ export async function POST(
     if (mpRes.ok) {
       const mpData = (await mpRes.json()) as { status?: string };
       if (mpData.status === 'approved') {
-        await supabase
+        const { data: existingAppt } = await supabase
           .from('appointments')
-          .update({ payment_status: 'paid', status: 'confirmed' })
+          .select('id, payment_status, client_name, client_phone, scheduled_at, amount_cents, payment_method, service_id')
           .eq('organization_id', org.id)
-          .eq('external_payment_id', String(paymentId));
+          .eq('external_payment_id', String(paymentId))
+          .maybeSingle();
+
+        if (existingAppt && existingAppt.payment_status !== 'paid') {
+          await supabase
+            .from('appointments')
+            .update({ payment_status: 'paid', status: 'confirmed' })
+            .eq('id', existingAppt.id)
+            .eq('organization_id', org.id);
+
+          const { data: serv } = existingAppt.service_id
+            ? await supabase
+                .from('services')
+                .select('name')
+                .eq('id', existingAppt.service_id)
+                .maybeSingle()
+            : { data: null };
+
+          await sendAppointmentNotificationEmail({
+            notificationEmail: org.notification_email,
+            ownerUserId: org.owner_user_id,
+            organizationName: org.name,
+            slug,
+            clientName: existingAppt.client_name,
+            clientPhone: existingAppt.client_phone,
+            serviceName: serv?.name ?? null,
+            scheduledAt: existingAppt.scheduled_at,
+            amountCents: existingAppt.amount_cents,
+            paymentMethod: existingAppt.payment_method,
+            autoConfirmed: true,
+            origin: request.nextUrl.origin,
+          });
+        }
       }
     }
 

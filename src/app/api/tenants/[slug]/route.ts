@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@clerk/nextjs/server';
 import Stripe from 'stripe';
 import { BRAZILIAN_BANKS, type PaymentMethodId, type PixKeyType } from '@/lib/brazilian-banks';
+import { sendAppointmentNotificationEmail } from '@/lib/notifications';
 import { getSupabaseAdmin } from '@/lib/supabase';
 
 export async function GET(
@@ -38,7 +39,7 @@ export async function GET(
 
       const { data: appt } = await supabase
         .from('appointments')
-        .select('id, status, payment_status, external_payment_id')
+        .select('id, status, payment_status, external_payment_id, client_name, client_phone, scheduled_at, amount_cents, payment_method, service_id')
         .eq('id', appointmentId)
         .eq('organization_id', org.id)
         .maybeSingle();
@@ -82,6 +83,29 @@ export async function GET(
                   .update({ payment_status: 'paid', status: 'confirmed' })
                   .eq('id', appt.id)
                   .eq('organization_id', org.id);
+
+                const { data: serv } = appt.service_id
+                  ? await supabase
+                      .from('services')
+                      .select('name')
+                      .eq('id', appt.service_id)
+                      .maybeSingle()
+                  : { data: null };
+
+                await sendAppointmentNotificationEmail({
+                  notificationEmail: org.notification_email,
+                  ownerUserId: org.owner_user_id,
+                  organizationName: org.name,
+                  slug: org.slug,
+                  clientName: appt.client_name,
+                  clientPhone: appt.client_phone,
+                  serviceName: serv?.name ?? null,
+                  scheduledAt: appt.scheduled_at,
+                  amountCents: appt.amount_cents,
+                  paymentMethod: appt.payment_method,
+                  autoConfirmed: true,
+                  origin: request.nextUrl.origin,
+                });
 
                 return NextResponse.json({
                   paid: true,
@@ -271,7 +295,7 @@ export async function POST(
 
     const { data: org, error: orgError } = await supabase
       .from('organizations')
-      .select('id, name, owner_user_id, subscription_status, slot_interval_minutes')
+      .select('id, name, owner_user_id, subscription_status, slot_interval_minutes, notification_email')
       .eq('slug', slug)
       .single();
 
@@ -317,7 +341,7 @@ export async function POST(
       const [servicesRes, profsRes, activeApptsRes] = await Promise.all([
         supabase
           .from('services')
-          .select('id, duration_minutes')
+          .select('id, name, duration_minutes')
           .eq('organization_id', org.id),
         supabase
           .from('professionals')
@@ -472,6 +496,27 @@ export async function POST(
         .select('*')
         .single();
       if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+
+      if (!mercadopagoData) {
+        const matchedServiceName = serviceId
+          ? servicesRes.data?.find((s) => s.id === serviceId)?.name ?? null
+          : null;
+        await sendAppointmentNotificationEmail({
+          notificationEmail: org.notification_email,
+          ownerUserId: org.owner_user_id,
+          organizationName: org.name,
+          slug,
+          clientName,
+          clientPhone,
+          serviceName: matchedServiceName,
+          scheduledAt,
+          amountCents,
+          paymentMethod,
+          autoConfirmed: false,
+          origin: request.nextUrl.origin,
+        });
+      }
+
       return NextResponse.json({ appointment: data, mercadopago: mercadopagoData });
     }
 
@@ -528,13 +573,23 @@ export async function POST(
       const openHour = String(body.openHour ?? '09:00');
       const closeHour = String(body.closeHour ?? '19:00');
       const slotIntervalMinutes = Number(body.slotIntervalMinutes ?? 45);
+      const notificationEmail =
+        typeof body.notificationEmail === 'string'
+          ? body.notificationEmail.trim() || null
+          : undefined;
+
+      const updatePayload: Record<string, unknown> = {
+        open_hour: openHour,
+        close_hour: closeHour,
+        slot_interval_minutes: slotIntervalMinutes,
+      };
+      if (notificationEmail !== undefined) {
+        updatePayload.notification_email = notificationEmail;
+      }
+
       const { data, error } = await supabase
         .from('organizations')
-        .update({
-          open_hour: openHour,
-          close_hour: closeHour,
-          slot_interval_minutes: slotIntervalMinutes,
-        })
+        .update(updatePayload)
         .eq('id', org.id)
         .select('*')
         .single();
