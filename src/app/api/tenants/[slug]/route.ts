@@ -180,6 +180,7 @@ export async function GET(
           open_hour: org.open_hour,
           close_hour: org.close_hour,
           slot_interval_minutes: org.slot_interval_minutes,
+          whatsapp_phone: org.whatsapp_phone ?? null,
         },
         payoutAccount: payoutRes.data?.[0]
           ? {
@@ -577,6 +578,10 @@ export async function POST(
         typeof body.notificationEmail === 'string'
           ? body.notificationEmail.trim() || null
           : undefined;
+      const whatsappPhone =
+        typeof body.whatsappPhone === 'string'
+          ? body.whatsappPhone.replace(/\D/g, '') || null
+          : undefined;
 
       const updatePayload: Record<string, unknown> = {
         open_hour: openHour,
@@ -585,6 +590,9 @@ export async function POST(
       };
       if (notificationEmail !== undefined) {
         updatePayload.notification_email = notificationEmail;
+      }
+      if (whatsappPhone !== undefined) {
+        updatePayload.whatsapp_phone = whatsappPhone;
       }
 
       const { data, error } = await supabase

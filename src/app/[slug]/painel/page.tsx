@@ -1,10 +1,12 @@
 'use client';
 
-import { Suspense, useCallback, useEffect, useState, type FormEvent } from 'react';
+import { Suspense, useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { useParams, useSearchParams } from 'next/navigation';
 import { SignInButton, useAuth } from '@clerk/nextjs';
 import {
+  Bell,
+  BellRing,
   Calendar,
   Check,
   CheckCircle2,
@@ -39,6 +41,7 @@ interface TenantData {
     close_hour: string;
     slot_interval_minutes: number;
     notification_email?: string | null;
+    whatsapp_phone?: string | null;
   };
   payoutAccount: {
     bank_code: string;
@@ -95,6 +98,11 @@ function TenantPainelContent() {
   const [closeHour, setCloseHour] = useState('19:00');
   const [slotInterval, setSlotInterval] = useState('45');
   const [notificationEmail, setNotificationEmail] = useState('');
+  const [whatsappPhone, setWhatsappPhone] = useState('');
+  const [notifEnabled, setNotifEnabled] = useState(
+    () => typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted'
+  );
+  const knownApptIdsRef = useRef<Set<string> | null>(null);
 
   const [bankCode, setBankCode] = useState('077');
   const [pixKeyType, setPixKeyType] = useState<PixKeyType>('cnpj');
@@ -105,12 +113,56 @@ function TenantPainelContent() {
   const [mpToken, setMpToken] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
+  const playNotificationChime = () => {
+    try {
+      const AudioCtx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = new AudioCtx();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(880, ctx.currentTime);
+      osc.frequency.setValueAtTime(1174.66, ctx.currentTime + 0.12);
+      gain.gain.setValueAtTime(0.12, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.4);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.4);
+    } catch {
+      // Ignore audio restrictions
+    }
+  };
+
   const applyTenantData = useCallback((json: TenantData) => {
+    const incomingIds = new Set(json.appointments.map((a) => a.id));
+    if (knownApptIdsRef.current === null) {
+      knownApptIdsRef.current = incomingIds;
+    } else {
+      const newOnes = json.appointments.filter((a) => !knownApptIdsRef.current?.has(a.id));
+      if (newOnes.length > 0) {
+        knownApptIdsRef.current = incomingIds;
+        const latest = newOnes[newOnes.length - 1];
+        setFeedback(`Novo agendamento recebido de ${latest.client_name}! Confira abaixo.`);
+        playNotificationChime();
+        if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
+          new Notification(`Novo agendamento · ${json.organization.name}`, {
+            body: `${latest.client_name} (${latest.client_phone}) — R$ ${(latest.amount_cents / 100).toFixed(2).replace('.', ',')}`,
+          });
+        }
+      } else {
+        knownApptIdsRef.current = incomingIds;
+      }
+    }
+
     setData(json);
     setOpenHour(json.organization.open_hour ?? '09:00');
     setCloseHour(json.organization.close_hour ?? '19:00');
     setSlotInterval(String(json.organization.slot_interval_minutes ?? 45));
     setNotificationEmail(json.organization.notification_email ?? '');
+    setWhatsappPhone(json.organization.whatsapp_phone ?? '');
     if (json.payoutAccount) {
       setBankCode(json.payoutAccount.bank_code);
       setPixKeyType(json.payoutAccount.pix_key_type);
@@ -158,6 +210,29 @@ function TenantPainelContent() {
       active = false;
     };
   }, [isLoaded, isSignedIn, slug, sessionId, applyTenantData]);
+
+  useEffect(() => {
+    if (!isLoaded || !isSignedIn || !data) return;
+    const interval = setInterval(() => {
+      loadTenant();
+    }, 10000);
+    return () => clearInterval(interval);
+  }, [isLoaded, isSignedIn, data, loadTenant]);
+
+  const handleEnableNotifications = async () => {
+    if (typeof window === 'undefined' || !('Notification' in window)) {
+      setFeedback('Seu navegador não suporta notificações nativas, mas o painel atualiza automaticamente.');
+      return;
+    }
+    const perm = await Notification.requestPermission();
+    setNotifEnabled(perm === 'granted');
+    if (perm === 'granted') {
+      playNotificationChime();
+      setFeedback('Notificações ativadas! Você receberá alertas quando entrar um novo agendamento.');
+    } else {
+      setFeedback('Permissão de notificação negada no navegador. Libere nas configurações do site.');
+    }
+  };
 
   const handleCopyPublicLink = () => {
     navigator.clipboard.writeText(`${window.location.origin}/${slug}`);
@@ -225,6 +300,7 @@ function TenantPainelContent() {
         closeHour,
         slotIntervalMinutes: Number(slotInterval),
         notificationEmail,
+        whatsappPhone,
       }),
     });
     setSubmitting(false);
@@ -355,6 +431,14 @@ function TenantPainelContent() {
                 </div>
 
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
+                  <button
+                    type="button"
+                    className="btn btn-outline"
+                    onClick={handleEnableNotifications}
+                  >
+                    {notifEnabled ? <BellRing size={16} color="#34d399" /> : <Bell size={16} />}
+                    {notifEnabled ? 'Notificações Ativas' : 'Ativar Notificações'}
+                  </button>
                   <button type="button" className="btn btn-outline" onClick={handleCopyPublicLink}>
                     {copied ? <Check size={16} color="#34d399" /> : <Copy size={16} />}
                     {copied ? 'Link Copiado!' : 'Copiar Link Público'}
@@ -648,6 +732,19 @@ function TenantPainelContent() {
                           <option value="60">60 minutos</option>
                         </select>
                       </div>
+                    </div>
+                    <div className="field">
+                      <label htmlFor="whatsapp-phone">
+                        WhatsApp da Empresa (para clientes enviarem comprovante do Pix)
+                      </label>
+                      <input
+                        id="whatsapp-phone"
+                        type="tel"
+                        className="input"
+                        placeholder="Ex: (62) 99999-9999"
+                        value={whatsappPhone}
+                        onChange={(e) => setWhatsappPhone(e.target.value)}
+                      />
                     </div>
                     <div className="field">
                       <label htmlFor="notif-email">

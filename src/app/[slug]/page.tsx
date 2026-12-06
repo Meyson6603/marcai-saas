@@ -3,7 +3,15 @@
 import { Suspense, useEffect, useMemo, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import { CalendarCheck2, Check, CheckCircle2, Copy, Landmark, QrCode } from 'lucide-react';
+import {
+  CalendarCheck2,
+  Check,
+  CheckCircle2,
+  Copy,
+  Landmark,
+  MessageCircle,
+  QrCode,
+} from 'lucide-react';
 import { Topbar } from '@/components/Topbar';
 import { generatePixCopyPaste } from '@/lib/pix-brcode';
 import QRCode from 'qrcode';
@@ -17,6 +25,7 @@ interface PublicTenant {
     open_hour: string;
     close_hour: string;
     slot_interval_minutes: number;
+    whatsapp_phone?: string | null;
   };
   payoutAccount: {
     bank_name: string;
@@ -332,25 +341,48 @@ function PublicSlugBookingContent() {
                   </>
                 )}
               </p>
-              <button
-                type="button"
-                className="btn btn-outline"
-                onClick={() => {
-                  setStep('form');
-                  setMpPix(null);
-                  setAutoConfirmed(false);
-                  setClientName('');
-                  setClientPhone('');
-                  fetch(`/api/tenants/${slug}?mode=public`)
-                    .then((r) => r.json())
-                    .then((json) => {
-                      if (json.organization) setTenant(json);
-                    })
-                    .catch(() => {});
-                }}
-              >
-                Fazer Novo Agendamento
-              </button>
+              <div style={{ display: 'flex', gap: 12, justifyContent: 'center', flexWrap: 'wrap' }}>
+                {tenant.organization.whatsapp_phone && (() => {
+                  const rawDigits = tenant.organization.whatsapp_phone.replace(/\D/g, '');
+                  const fullPhone =
+                    rawDigits.length === 10 || rawDigits.length === 11 ? `55${rawDigits}` : rawDigits;
+                  const msg = encodeURIComponent(
+                    `Olá! Acabei de agendar ${selectedService?.name ?? 'Atendimento'} em ${tenant.organization.name} para ${date.split('-').reverse().join('/')} às ${effectiveTime} (R$ ${(amountCents / 100).toFixed(2).replace('.', ',')}). Meu nome é ${clientName}.${autoConfirmed ? '' : ' Segue o comprovante do Pix!'}`
+                  );
+                  return (
+                    <a
+                      href={`https://wa.me/${fullPhone}?text=${msg}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="btn btn-primary"
+                    >
+                      <MessageCircle size={16} />
+                      {autoConfirmed
+                        ? 'Avisar no WhatsApp da Empresa'
+                        : 'Enviar Comprovante no WhatsApp'}
+                    </a>
+                  );
+                })()}
+                <button
+                  type="button"
+                  className="btn btn-outline"
+                  onClick={() => {
+                    setStep('form');
+                    setMpPix(null);
+                    setAutoConfirmed(false);
+                    setClientName('');
+                    setClientPhone('');
+                    fetch(`/api/tenants/${slug}?mode=public`)
+                      .then((r) => r.json())
+                      .then((json) => {
+                        if (json.organization) setTenant(json);
+                      })
+                      .catch(() => {});
+                  }}
+                >
+                  Fazer Novo Agendamento
+                </button>
+              </div>
             </div>
           ) : step === 'pix_payment' ? (
             <div className="card card--highlight" style={{ display: 'grid', gap: 18 }}>
