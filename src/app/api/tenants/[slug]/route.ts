@@ -181,6 +181,7 @@ export async function GET(
           close_hour: org.close_hour,
           slot_interval_minutes: org.slot_interval_minutes,
           whatsapp_phone: org.whatsapp_phone ?? null,
+          deposit_percent: org.deposit_percent === 50 ? 50 : 100,
         },
         payoutAccount: payoutRes.data?.[0]
           ? {
@@ -296,7 +297,7 @@ export async function POST(
 
     const { data: org, error: orgError } = await supabase
       .from('organizations')
-      .select('id, name, owner_user_id, subscription_status, slot_interval_minutes, notification_email')
+      .select('id, name, owner_user_id, subscription_status, slot_interval_minutes, notification_email, deposit_percent')
       .eq('slug', slug)
       .single();
 
@@ -342,7 +343,7 @@ export async function POST(
       const [servicesRes, profsRes, activeApptsRes] = await Promise.all([
         supabase
           .from('services')
-          .select('id, name, duration_minutes')
+          .select('id, name, duration_minutes, price_cents')
           .eq('organization_id', org.id),
         supabase
           .from('professionals')
@@ -414,6 +415,14 @@ export async function POST(
         );
       }
 
+      const matchedService = serviceId
+        ? servicesRes.data?.find((s) => s.id === serviceId)
+        : undefined;
+      const totalAmountCents = matchedService?.price_cents ?? (amountCents > 0 ? amountCents : 7500);
+      const depositPercent = org.deposit_percent === 50 ? 50 : 100;
+      const chargeAmountCents =
+        depositPercent === 50 ? Math.round(totalAmountCents * 0.5) : totalAmountCents;
+
       let externalPaymentId: string | null = null;
       let mercadopagoData: { paymentId: string; qrCode: string; qrCodeBase64: string } | null =
         null;
@@ -437,7 +446,7 @@ export async function POST(
               'X-Idempotency-Key': crypto.randomUUID(),
             },
             body: JSON.stringify({
-              transaction_amount: Number((amountCents / 100).toFixed(2)),
+              transaction_amount: Number((chargeAmountCents / 100).toFixed(2)),
               description: `Agendamento ${org.name} - ${clientName}`,
               payment_method_id: 'pix',
               payer: {
@@ -488,7 +497,8 @@ export async function POST(
           client_name: clientName,
           client_phone: clientPhone,
           scheduled_at: scheduledAt,
-          amount_cents: amountCents,
+          amount_cents: chargeAmountCents,
+          total_amount_cents: totalAmountCents,
           payment_method: paymentMethod,
           payment_status: 'pending',
           status: 'pending_payment',
@@ -511,7 +521,7 @@ export async function POST(
           clientPhone,
           serviceName: matchedServiceName,
           scheduledAt,
-          amountCents,
+          amountCents: chargeAmountCents,
           paymentMethod,
           autoConfirmed: false,
           origin: request.nextUrl.origin,
@@ -582,6 +592,12 @@ export async function POST(
         typeof body.whatsappPhone === 'string'
           ? body.whatsappPhone.replace(/\D/g, '') || null
           : undefined;
+      const depositPercent =
+        body.depositPercent !== undefined
+          ? Number(body.depositPercent) === 50
+            ? 50
+            : 100
+          : undefined;
 
       const updatePayload: Record<string, unknown> = {
         open_hour: openHour,
@@ -593,6 +609,9 @@ export async function POST(
       }
       if (whatsappPhone !== undefined) {
         updatePayload.whatsapp_phone = whatsappPhone;
+      }
+      if (depositPercent !== undefined) {
+        updatePayload.deposit_percent = depositPercent;
       }
 
       const { data, error } = await supabase
@@ -681,6 +700,48 @@ export async function POST(
         .single();
       if (error) return NextResponse.json({ error: error.message }, { status: 500 });
       return NextResponse.json({ appointment: data });
+    }
+
+    if (action === 'delete_appointment') {
+      const appointmentId = String(body.appointmentId ?? '');
+      if (!appointmentId) {
+        return NextResponse.json({ error: 'appointmentId é obrigatório.' }, { status: 400 });
+      }
+      const { error } = await supabase
+        .from('appointments')
+        .delete()
+        .eq('id', appointmentId)
+        .eq('organization_id', org.id);
+      if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+      return NextResponse.json({ deleted: true });
+    }
+
+    if (action === 'delete_professional') {
+      const professionalId = String(body.professionalId ?? '');
+      if (!professionalId) {
+        return NextResponse.json({ error: 'professionalId é obrigatório.' }, { status: 400 });
+      }
+      const { error } = await supabase
+        .from('professionals')
+        .delete()
+        .eq('id', professionalId)
+        .eq('organization_id', org.id);
+      if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+      return NextResponse.json({ deleted: true });
+    }
+
+    if (action === 'delete_service') {
+      const serviceId = String(body.serviceId ?? '');
+      if (!serviceId) {
+        return NextResponse.json({ error: 'serviceId é obrigatório.' }, { status: 400 });
+      }
+      const { error } = await supabase
+        .from('services')
+        .delete()
+        .eq('id', serviceId)
+        .eq('organization_id', org.id);
+      if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+      return NextResponse.json({ deleted: true });
     }
 
     return NextResponse.json({ error: 'Ação inválida.' }, { status: 400 });

@@ -26,6 +26,7 @@ interface PublicTenant {
     close_hour: string;
     slot_interval_minutes: number;
     whatsapp_phone?: string | null;
+    deposit_percent?: number;
   };
   payoutAccount: {
     bank_name: string;
@@ -93,6 +94,7 @@ function PublicSlugBookingContent() {
   } | null>(null);
   const [autoConfirmed, setAutoConfirmed] = useState(false);
   const [checkingPayment, setCheckingPayment] = useState(false);
+  const [bookedProfId, setBookedProfId] = useState<string | null>(null);
 
   useEffect(() => {
     fetch(`/api/tenants/${slug}?mode=public`)
@@ -117,7 +119,11 @@ function PublicSlugBookingContent() {
   }, [slug]);
 
   const selectedService = tenant?.services.find((s) => s.id === serviceId);
-  const amountCents = selectedService?.price_cents ?? 7500;
+  const totalAmountCents = selectedService?.price_cents ?? 7500;
+  const depositPercent = tenant?.organization.deposit_percent === 50 ? 50 : 100;
+  const amountCents =
+    depositPercent === 50 ? Math.round(totalAmountCents * 0.5) : totalAmountCents;
+  const remainingAmountCents = totalAmountCents - amountCents;
   const selectedDurationMin =
     selectedService?.duration_minutes ?? tenant?.organization.slot_interval_minutes ?? 45;
 
@@ -217,6 +223,8 @@ function PublicSlugBookingContent() {
       setBookingError(json.error ?? 'Não foi possível registrar o agendamento.');
       return;
     }
+
+    setBookedProfId(json.appointment?.professional_id ?? (professionalId || null));
 
     if (goToAutoPix && json.mercadopago?.qrCode && json.appointment?.id) {
       setMpPix({
@@ -346,8 +354,16 @@ function PublicSlugBookingContent() {
                   const rawDigits = tenant.organization.whatsapp_phone.replace(/\D/g, '');
                   const fullPhone =
                     rawDigits.length === 10 || rawDigits.length === 11 ? `55${rawDigits}` : rawDigits;
+                  const resolvedProf = tenant.professionals.find(
+                    (p) => p.id === (bookedProfId ?? professionalId)
+                  );
+                  const profText = resolvedProf ? ` com ${resolvedProf.name}` : '';
+                  const valueText =
+                    depositPercent === 50
+                      ? `Sinal 50%: R$ ${(amountCents / 100).toFixed(2).replace('.', ',')} de R$ ${(totalAmountCents / 100).toFixed(2).replace('.', ',')} — restante R$ ${(remainingAmountCents / 100).toFixed(2).replace('.', ',')} no local`
+                      : `R$ ${(amountCents / 100).toFixed(2).replace('.', ',')}`;
                   const msg = encodeURIComponent(
-                    `Olá! Acabei de agendar ${selectedService?.name ?? 'Atendimento'} em ${tenant.organization.name} para ${date.split('-').reverse().join('/')} às ${effectiveTime} (R$ ${(amountCents / 100).toFixed(2).replace('.', ',')}). Meu nome é ${clientName}.${autoConfirmed ? '' : ' Segue o comprovante do Pix!'}`
+                    `Olá! Acabei de agendar ${selectedService?.name ?? 'Atendimento'}${profText} em ${tenant.organization.name} para ${date.split('-').reverse().join('/')} às ${effectiveTime} (${valueText}). Meu nome é ${clientName}.${autoConfirmed ? '' : ' Segue o comprovante do Pix!'}`
                   );
                   return (
                     <a
@@ -658,13 +674,36 @@ function PublicSlugBookingContent() {
                 <div style={{ color: '#f87171', fontSize: '0.88rem' }}>{bookingError}</div>
               )}
 
+              {depositPercent === 50 && (
+                <div
+                  style={{
+                    padding: '12px 14px',
+                    borderRadius: 10,
+                    background: 'rgba(16, 185, 129, 0.08)',
+                    border: '1px solid rgba(16, 185, 129, 0.28)',
+                    fontSize: '0.88rem',
+                    color: 'var(--text)',
+                  }}
+                >
+                  <strong>Pagamento dividido (50% + 50%):</strong> Total R${' '}
+                  {(totalAmountCents / 100).toFixed(2).replace('.', ',')} ·{' '}
+                  <strong style={{ color: '#34d399' }}>
+                    Sinal agora: R$ {(amountCents / 100).toFixed(2).replace('.', ',')}
+                  </strong>{' '}
+                  · Restante no local: R${' '}
+                  {(remainingAmountCents / 100).toFixed(2).replace('.', ',')}
+                </div>
+              )}
+
               <button
                 type="submit"
                 className="btn btn-primary"
                 disabled={submitting || timeSlots.length === 0}
               >
                 {paymentMethod === 'pix' && tenant.payoutAccount?.pix_key
-                  ? `Pagar R$ ${(amountCents / 100).toFixed(2)} via Pix e Agendar`
+                  ? depositPercent === 50
+                    ? `Pagar Sinal R$ ${(amountCents / 100).toFixed(2)} (50%) via Pix`
+                    : `Pagar R$ ${(amountCents / 100).toFixed(2)} via Pix e Agendar`
                   : `Confirmar Agendamento · R$ ${(amountCents / 100).toFixed(2)}`}
               </button>
             </form>

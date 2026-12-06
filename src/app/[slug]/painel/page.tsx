@@ -18,6 +18,7 @@ import {
   Plus,
   Save,
   Scissors,
+  Trash2,
   Users,
 } from 'lucide-react';
 import { Topbar } from '@/components/Topbar';
@@ -42,6 +43,7 @@ interface TenantData {
     slot_interval_minutes: number;
     notification_email?: string | null;
     whatsapp_phone?: string | null;
+    deposit_percent?: number;
   };
   payoutAccount: {
     bank_code: string;
@@ -69,6 +71,7 @@ interface TenantData {
     payment_method: string;
     payment_status: string;
     status: string;
+    total_amount_cents?: number | null;
     service_id: string | null;
     professional_id: string | null;
   }>;
@@ -99,6 +102,7 @@ function TenantPainelContent() {
   const [slotInterval, setSlotInterval] = useState('45');
   const [notificationEmail, setNotificationEmail] = useState('');
   const [whatsappPhone, setWhatsappPhone] = useState('');
+  const [depositPercent, setDepositPercent] = useState<'100' | '50'>('100');
   const [notifEnabled, setNotifEnabled] = useState(
     () => typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted'
   );
@@ -164,6 +168,7 @@ function TenantPainelContent() {
     setSlotInterval(String(json.organization.slot_interval_minutes ?? 45));
     setNotificationEmail(json.organization.notification_email ?? '');
     setWhatsappPhone(json.organization.whatsapp_phone ?? '');
+    setDepositPercent(json.organization.deposit_percent === 50 ? '50' : '100');
     if (json.payoutAccount) {
       setBankCode(json.payoutAccount.bank_code);
       setPixKeyType(json.payoutAccount.pix_key_type);
@@ -305,6 +310,7 @@ function TenantPainelContent() {
         slotIntervalMinutes: Number(slotInterval),
         notificationEmail,
         whatsappPhone,
+        depositPercent: Number(depositPercent),
       }),
     });
     setSubmitting(false);
@@ -362,6 +368,24 @@ function TenantPainelContent() {
           : 'Status do agendamento atualizado!'
       );
       await loadTenant();
+    }
+  };
+
+  const handleDeleteItem = async (
+    action: 'delete_appointment' | 'delete_professional' | 'delete_service',
+    idField: 'appointmentId' | 'professionalId' | 'serviceId',
+    id: string,
+    label: string
+  ) => {
+    if (!window.confirm(`Deseja excluir ${label}? Esta ação não pode ser desfeita.`)) return;
+    const res = await fetch(`/api/tenants/${slug}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action, [idField]: id }),
+    });
+    if (res.ok) {
+      showSavedFeedback(`${label} excluído com sucesso!`);
+      await loadTenant(false);
     }
   };
 
@@ -520,41 +544,57 @@ function TenantPainelContent() {
                               </div>
                               <div style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>
                                 {new Date(appt.scheduled_at).toLocaleString('pt-BR')} ·{' '}
-                                {serv?.name ?? 'Atendimento'} com {prof?.name ?? 'Equipe'} · R${' '}
-                                {(appt.amount_cents / 100).toFixed(2)} ({appt.payment_method.toUpperCase()})
+                                {serv?.name ?? 'Atendimento'} com {prof?.name ?? 'Equipe'} ·{' '}
+                                {appt.total_amount_cents && appt.total_amount_cents > appt.amount_cents ? (
+                                  <>
+                                    Sinal R$ {(appt.amount_cents / 100).toFixed(2)} de R${' '}
+                                    {(appt.total_amount_cents / 100).toFixed(2)} (falta R${' '}
+                                    {((appt.total_amount_cents - appt.amount_cents) / 100).toFixed(2)}{' '}
+                                    no local)
+                                  </>
+                                ) : (
+                                  <>R$ {(appt.amount_cents / 100).toFixed(2)}</>
+                                )}{' '}
+                                ({appt.payment_method.toUpperCase()})
                               </div>
                             </div>
                             <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
                               <span className="pill" style={{ marginBottom: 0 }}>
-                                {appt.payment_status === 'paid'
-                                  ? 'Pago · Confirmado'
-                                  : appt.status === 'cancelled'
-                                    ? 'Cancelado'
+                                {appt.status === 'cancelled'
+                                  ? appt.payment_status === 'unpaid'
+                                    ? 'Não Pago · Cancelado'
+                                    : 'Cancelado'
+                                  : appt.payment_status === 'paid'
+                                    ? appt.status === 'completed'
+                                      ? 'Pago · Concluído'
+                                      : 'Pago · Confirmado'
                                     : 'Aguardando confirmação do Pix'}
                               </span>
                               {appt.payment_status !== 'paid' && appt.status !== 'cancelled' && (
-                                <>
-                                  <button
-                                    type="button"
-                                    className="btn btn-primary"
-                                    style={{ padding: '6px 12px', fontSize: '0.8rem' }}
-                                    onClick={() =>
-                                      handleUpdateAppointment(appt.id, 'confirmed', 'paid')
-                                    }
-                                  >
-                                    Confirmar Pix Recebido
-                                  </button>
-                                  <button
-                                    type="button"
-                                    className="btn btn-outline"
-                                    style={{ padding: '6px 12px', fontSize: '0.8rem' }}
-                                    onClick={() => handleUpdateAppointment(appt.id, 'cancelled')}
-                                  >
-                                    Cancelar
-                                  </button>
-                                </>
+                                <button
+                                  type="button"
+                                  className="btn btn-primary"
+                                  style={{ padding: '6px 12px', fontSize: '0.8rem' }}
+                                  onClick={() =>
+                                    handleUpdateAppointment(appt.id, 'confirmed', 'paid')
+                                  }
+                                >
+                                  Confirmar Pix Recebido
+                                </button>
                               )}
-                              {appt.payment_status === 'paid' && appt.status !== 'completed' && (
+                              {appt.status !== 'cancelled' && (
+                                <button
+                                  type="button"
+                                  className="btn btn-outline"
+                                  style={{ padding: '6px 12px', fontSize: '0.8rem' }}
+                                  onClick={() =>
+                                    handleUpdateAppointment(appt.id, 'cancelled', 'unpaid')
+                                  }
+                                >
+                                  Não Pago
+                                </button>
+                              )}
+                              {appt.payment_status === 'paid' && appt.status !== 'completed' && appt.status !== 'cancelled' && (
                                 <button
                                   type="button"
                                   className="btn btn-outline"
@@ -564,6 +604,22 @@ function TenantPainelContent() {
                                   Concluir
                                 </button>
                               )}
+                              <button
+                                type="button"
+                                className="btn btn-outline"
+                                title="Excluir agendamento"
+                                style={{ padding: '6px 10px', color: '#fca5a5' }}
+                                onClick={() =>
+                                  handleDeleteItem(
+                                    'delete_appointment',
+                                    'appointmentId',
+                                    appt.id,
+                                    `o agendamento de ${appt.client_name}`
+                                  )
+                                }
+                              >
+                                <Trash2 size={15} />
+                              </button>
                             </div>
                           </div>
                         );
@@ -611,13 +667,33 @@ function TenantPainelContent() {
                     ) : (
                       <div style={{ display: 'grid', gap: 10 }}>
                         {data.professionals.map((prof) => (
-                          <div key={prof.id} className="bank-chip">
+                          <div
+                            key={prof.id}
+                            className="bank-chip"
+                            style={{ justifyContent: 'space-between' }}
+                          >
                             <div>
                               <div style={{ fontWeight: 700 }}>{prof.name}</div>
                               <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>
                                 {prof.role ?? 'Especialista'}
                               </div>
                             </div>
+                            <button
+                              type="button"
+                              className="btn btn-outline"
+                              title="Excluir profissional"
+                              style={{ padding: '6px 10px', color: '#fca5a5' }}
+                              onClick={() =>
+                                handleDeleteItem(
+                                  'delete_professional',
+                                  'professionalId',
+                                  prof.id,
+                                  `o profissional ${prof.name}`
+                                )
+                              }
+                            >
+                              <Trash2 size={15} />
+                            </button>
                           </div>
                         ))}
                       </div>
@@ -687,9 +763,27 @@ function TenantPainelContent() {
                                   {serv.duration_minutes} min
                                 </div>
                               </div>
-                              <strong style={{ color: 'var(--emerald-soft)' }}>
-                                R$ {(serv.price_cents / 100).toFixed(2)}
-                              </strong>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                                <strong style={{ color: 'var(--emerald-soft)' }}>
+                                  R$ {(serv.price_cents / 100).toFixed(2)}
+                                </strong>
+                                <button
+                                  type="button"
+                                  className="btn btn-outline"
+                                  title="Excluir serviço"
+                                  style={{ padding: '6px 10px', color: '#fca5a5' }}
+                                  onClick={() =>
+                                    handleDeleteItem(
+                                      'delete_service',
+                                      'serviceId',
+                                      serv.id,
+                                      `o serviço ${serv.name}`
+                                    )
+                                  }
+                                >
+                                  <Trash2 size={15} />
+                                </button>
+                              </div>
                             </div>
                           ))}
                         </div>
@@ -736,6 +830,20 @@ function TenantPainelContent() {
                           <option value="60">60 minutos</option>
                         </select>
                       </div>
+                    </div>
+                    <div className="field">
+                      <label htmlFor="deposit-percent">Regra de Cobrança no Agendamento</label>
+                      <select
+                        id="deposit-percent"
+                        className="select"
+                        value={depositPercent}
+                        onChange={(e) => setDepositPercent(e.target.value === '50' ? '50' : '100')}
+                      >
+                        <option value="100">100% no site (valor integral antecipado)</option>
+                        <option value="50">
+                          50% de sinal no site + 50% pessoalmente no atendimento
+                        </option>
+                      </select>
                     </div>
                     <div className="field">
                       <label htmlFor="whatsapp-phone">
