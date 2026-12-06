@@ -42,7 +42,7 @@ export const SAAS_PLANS: SaasPlan[] = [
       'Profissionais e serviços ilimitados',
       'Pix + Cartão até 12x + Boleto registrado',
       'Escolha livre do banco de recebimento e chave Pix',
-      'Painel multi-tenant com controle de equipe (Clerk)',
+      'Painel completo com controle de equipe e horários',
     ],
   },
 ];

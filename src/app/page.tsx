@@ -44,27 +44,43 @@ export default function HomePage() {
             </div>
 
             <aside className="card card--highlight">
-              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 18 }}>
-                <span style={{ fontWeight: 700, fontSize: '1.1rem' }}>Stack SaaS Conectada</span>
-                <span style={{ color: 'var(--emerald-soft)', fontSize: '0.82rem', fontWeight: 600 }}>
-                  Modo Teste Ativo
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  gap: 10,
+                  flexWrap: 'wrap',
+                  marginBottom: 18,
+                }}
+              >
+                <span style={{ fontWeight: 700, fontSize: '1.1rem' }}>Tudo pronto para sua agenda</span>
+                <span
+                  style={{
+                    color: 'var(--emerald-soft)',
+                    fontSize: '0.8rem',
+                    fontWeight: 700,
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  Sistema Online
                 </span>
               </div>
               <ul style={{ listStyle: 'none', display: 'grid', gap: 14, color: 'var(--text-muted)', fontSize: '0.94rem' }}>
                 <li style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
-                  <CheckCircle2 size={18} color="#34d399" />
-                  <span><strong>Supabase PostgreSQL</strong> (sa-east-1 São Paulo)</span>
+                  <CheckCircle2 size={18} color="#34d399" style={{ flexShrink: 0 }} />
+                  <span><strong>Site exclusivo com seu link</strong> (ex: /sua-empresa)</span>
                 </li>
                 <li style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
-                  <CheckCircle2 size={18} color="#34d399" />
-                  <span><strong>Stripe Marcaí</strong> (Assinaturas em BRL + Checkout)</span>
+                  <CheckCircle2 size={18} color="#34d399" style={{ flexShrink: 0 }} />
+                  <span><strong>Pix com QR Code + opção 50% de sinal</strong> direto no seu banco</span>
                 </li>
                 <li style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
-                  <CheckCircle2 size={18} color="#34d399" />
-                  <span><strong>Clerk B2B</strong> (Organizações multi-tenant)</span>
+                  <CheckCircle2 size={18} color="#34d399" style={{ flexShrink: 0 }} />
+                  <span><strong>Agenda inteligente sem conflitos</strong> por duração do serviço</span>
                 </li>
                 <li style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
-                  <CheckCircle2 size={18} color="#34d399" />
+                  <CheckCircle2 size={18} color="#34d399" style={{ flexShrink: 0 }} />
                   <span><strong>11 Bancos BR + Chave Pix</strong> (Inter, Nubank, Itaú...)</span>
                 </li>
               </ul>
@@ -89,9 +105,18 @@ export default function HomePage() {
             <div className="grid-2">
               {BRAZILIAN_PAYMENT_METHODS.map((method) => (
                 <article key={method.id} className="card">
-                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, marginBottom: 10 }}>
+                  <div
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      flexWrap: 'wrap',
+                      gap: 10,
+                      marginBottom: 10,
+                    }}
+                  >
                     <h3 style={{ fontSize: '1.15rem', display: 'flex', alignItems: 'center', gap: 8 }}>
-                      {method.id === 'pix' ? <QrCode size={18} color="#34d399" /> : <CreditCard size={18} color="#34d399" />}
+                      {method.id === 'pix' ? <QrCode size={18} color="#34d399" style={{ flexShrink: 0 }} /> : <CreditCard size={18} color="#34d399" style={{ flexShrink: 0 }} />}
                       {method.name}
                     </h3>
                     {method.badge && (
@@ -103,6 +128,8 @@ export default function HomePage() {
                           background: 'rgba(16, 185, 129, 0.14)',
                           color: '#34d399',
                           fontWeight: 700,
+                          whiteSpace: 'nowrap',
+                          flexShrink: 0,
                         }}
                       >
                         {method.badge}
@@ -173,7 +200,16 @@ export default function HomePage() {
                   style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: 22 }}
                 >
                   <div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+                    <div
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        flexWrap: 'wrap',
+                        gap: 8,
+                        marginBottom: 10,
+                      }}
+                    >
                       <h3 style={{ fontSize: '1.35rem' }}>{plan.name}</h3>
                       {plan.highlighted && (
                         <span
@@ -184,6 +220,8 @@ export default function HomePage() {
                             borderRadius: 999,
                             background: 'rgba(16, 185, 129, 0.16)',
                             color: '#34d399',
+                            whiteSpace: 'nowrap',
+                            flexShrink: 0,
                           }}
                         >
                           Recomendado
