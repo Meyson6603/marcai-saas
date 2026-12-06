@@ -15,6 +15,7 @@ import {
   ExternalLink,
   Landmark,
   Lock,
+  Palette,
   Plus,
   Save,
   Scissors,
@@ -459,6 +460,17 @@ function TenantPainelContent() {
                 </div>
 
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
+                  <a
+                    href={`https://wa.me/5562999831654?text=${encodeURIComponent(
+                      `Olá! Gostaria de requisitar uma arte personalizada para o meu site no Marcaí.\n\n*Empresa:* ${data.organization.name}\n*Link:* marcai-saas.vercel.app/${data.organization.slug}\n*Plano:* ${data.organization.plan_tier.toUpperCase()}\n\n*Minha ideia para o site:*\n- Cores principais: (ex: cor branca, detalhes dourados)\n- Imagem de plano de fundo / Logo: (vou enviar aqui em seguida)\n- Estilo desejado: (ex: minimalista, elegante)\n- Observações extras: `
+                    )}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="btn btn-outline"
+                  >
+                    <Palette size={16} color="#34d399" />
+                    Requisitar Arte do Site
+                  </a>
                   <button
                     type="button"
                     className="btn btn-outline"
