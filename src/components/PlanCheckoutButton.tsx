@@ -5,7 +5,7 @@ import { SignInButton, SignUpButton, useAuth } from '@clerk/nextjs';
 import { ArrowRight, CheckCircle2, Globe, Loader2, Lock, X, XCircle } from 'lucide-react';
 
 interface PlanCheckoutButtonProps {
-  planId: 'starter' | 'pro' | 'teste';
+  planId: 'starter' | 'pro';
   priceId: string;
   planName: string;
   highlighted?: boolean;

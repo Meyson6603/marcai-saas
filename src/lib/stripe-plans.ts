@@ -1,5 +1,5 @@
 export interface SaasPlan {
-  id: 'starter' | 'pro' | 'teste';
+  id: 'starter' | 'pro';
   name: string;
   priceBrl: number;
   priceCents: number;
@@ -43,22 +43,6 @@ export const SAAS_PLANS: SaasPlan[] = [
       'Pix + Cartão até 12x + Boleto registrado',
       'Escolha livre do banco de recebimento e chave Pix',
       'Painel multi-tenant com controle de equipe (Clerk)',
-    ],
-  },
-  {
-    id: 'teste',
-    name: 'Marcaí Teste (Produção)',
-    priceBrl: 1,
-    priceCents: 100,
-    stripeProductId: 'prod_marcai_teste',
-    stripePriceId: 'price_marcai_teste_1brl',
-    testPaymentLink: '',
-    description: 'Plano de validação em produção (R$ 1,00/mês) com todos os recursos liberados para teste real.',
-    features: [
-      'Cobrança real de R$ 1,00/mês via Stripe',
-      'Liberação imediata do painel e link público',
-      'Cadastro livre de profissionais, serviços e valores',
-      'Recebimento direto via Pix configurado no painel',
     ],
   },
 ];
