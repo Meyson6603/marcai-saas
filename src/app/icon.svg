@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="marcaiBg" x1="6" y1="4" x2="58" y2="60" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#34d399" />
+      <stop offset="55%" stop-color="#10b981" />
+      <stop offset="100%" stop-color="#047857" />
+    </linearGradient>
+  </defs>
+  <rect x="2" y="2" width="60" height="60" rx="16" fill="url(#marcaiBg)" />
+  <rect x="14" y="16" width="36" height="34" rx="8" fill="#052e16" fill-opacity="0.24" stroke="#ffffff" stroke-width="3.2" />
+  <path d="M23 11.5V19M41 11.5V19" stroke="#ffffff" stroke-width="3.4" stroke-linecap="round" />
+  <path d="M15 25.5H49" stroke="#ffffff" stroke-width="2.6" stroke-opacity="0.75" />
+  <path d="M22.5 36.5L29 42.5L42.5 30" stroke="#ffffff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" />
+</svg>
