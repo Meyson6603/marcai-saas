@@ -2,11 +2,12 @@
 
 import { Suspense, useEffect, useMemo, useState, type FormEvent } from 'react';
 import Link from 'next/link';
-import { useParams } from 'next/navigation';
+import { useParams, useSearchParams } from 'next/navigation';
 import {
   Check,
   CheckCircle2,
   Copy,
+  LayoutDashboard,
   MapPin,
   MessageCircle,
   QrCode,
@@ -15,8 +16,57 @@ import {
 } from 'lucide-react';
 import QRCode from 'qrcode';
 import { Topbar } from '@/components/Topbar';
-import { DEMO_TENANTS } from '@/lib/demo-tenants';
+import { getDemoTenant, type DemoAccentTheme } from '@/lib/demo-tenants';
 import { generatePixCopyPaste } from '@/lib/pix-brcode';
+
+const ACCENT_PALETTES: Record<
+  DemoAccentTheme,
+  {
+    primary: string;
+    primaryBg: string;
+    primaryText: string;
+    pillBg: string;
+    pillBorder: string;
+    pillText: string;
+    cardBorder: string;
+    slotBg: string;
+    overlayBg: string;
+  }
+> = {
+  gold: {
+    primary: '#facc15',
+    primaryBg: 'linear-gradient(135deg, #d4af37, #b45309)',
+    primaryText: '#09090b',
+    pillBg: 'rgba(212, 175, 55, 0.14)',
+    pillBorder: 'rgba(212, 175, 55, 0.45)',
+    pillText: '#fde68a',
+    cardBorder: 'rgba(212, 175, 55, 0.38)',
+    slotBg: 'rgba(212, 175, 55, 0.16)',
+    overlayBg: 'linear-gradient(180deg, rgba(9, 9, 11, 0.72), rgba(9, 9, 11, 0.92))',
+  },
+  rose: {
+    primary: '#f472b6',
+    primaryBg: 'linear-gradient(135deg, #ec4899, #db2777)',
+    primaryText: '#ffffff',
+    pillBg: 'rgba(236, 72, 153, 0.18)',
+    pillBorder: 'rgba(244, 114, 182, 0.45)',
+    pillText: '#fbcfe8',
+    cardBorder: 'rgba(244, 114, 182, 0.36)',
+    slotBg: 'rgba(236, 72, 153, 0.18)',
+    overlayBg: 'linear-gradient(180deg, rgba(28, 10, 22, 0.62), rgba(18, 6, 14, 0.86))',
+  },
+  emerald: {
+    primary: '#34d399',
+    primaryBg: 'linear-gradient(135deg, #10b981, #059669)',
+    primaryText: '#052e16',
+    pillBg: 'rgba(16, 185, 129, 0.14)',
+    pillBorder: 'rgba(52, 211, 153, 0.42)',
+    pillText: '#a7f3d0',
+    cardBorder: 'rgba(52, 211, 153, 0.35)',
+    slotBg: 'rgba(16, 185, 129, 0.16)',
+    overlayBg: 'linear-gradient(180deg, rgba(9, 9, 11, 0.82), rgba(5, 46, 22, 0.88))',
+  },
+};
 
 function buildTimeSlots(openHour: string, closeHour: string, intervalMinutes: number): string[] {
   const [oh, om] = openHour.split(':').map(Number);
@@ -80,8 +130,10 @@ function BarberCrestLogo({ since }: { since?: string }) {
 
 function DemoTenantContent() {
   const params = useParams<{ slug: string }>();
+  const searchParams = useSearchParams();
   const slug = params.slug;
-  const demo = DEMO_TENANTS[slug];
+  const customName = searchParams.get('nome');
+  const demo = getDemoTenant(slug, customName);
 
   const todayIso = useMemo(() => getLocalTodayIso(), []);
   const [nowMs, setNowMs] = useState(() => Date.now());
@@ -158,9 +210,20 @@ function DemoTenantContent() {
               <p style={{ color: 'var(--text-muted)', marginBottom: 18 }}>
                 Nenhuma página de demonstração configurada para <strong>/demo/{slug}</strong>.
               </p>
-              <Link href="/" className="btn btn-primary">
-                Voltar para o Marcaí
-              </Link>
+              <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                <Link href="/demo/barbearia" className="btn btn-primary">
+                  Demo Barbearia
+                </Link>
+                <Link href="/demo/salao" className="btn btn-outline">
+                  Demo Salão
+                </Link>
+                <Link href="/demo/unhas" className="btn btn-outline">
+                  Demo Unhas
+                </Link>
+                <Link href="/demo/painel" className="btn btn-outline">
+                  Painel Administrativo
+                </Link>
+              </div>
             </div>
           </div>
         </main>
@@ -168,7 +231,11 @@ function DemoTenantContent() {
     );
   }
 
+  const palette = ACCENT_PALETTES[demo.accentTheme];
   const selectedProf = demo.professionals.find((p) => p.id === professionalId);
+  const painelDemoHref = `/demo/painel?nicho=${encodeURIComponent(slug)}${
+    customName ? `&nome=${encodeURIComponent(customName)}` : ''
+  }`;
 
   const handleContinueToPix = (e: FormEvent) => {
     e.preventDefault();
@@ -198,7 +265,9 @@ function DemoTenantContent() {
           borderTop: 'none',
           paddingTop: 28,
           minHeight: 'calc(100vh - 72px)',
-          backgroundImage: `linear-gradient(180deg, rgba(9, 9, 11, 0.72), rgba(9, 9, 11, 0.92)), url('${demo.backgroundImage}')`,
+          backgroundImage: demo.backgroundImage
+            ? `${palette.overlayBg}, url('${demo.backgroundImage}')`
+            : palette.overlayBg,
           backgroundSize: 'cover',
           backgroundPosition: 'center',
           backgroundAttachment: 'fixed',
@@ -209,8 +278,8 @@ function DemoTenantContent() {
             className="card"
             style={{
               padding: '14px 18px',
-              background: 'rgba(24, 24, 27, 0.9)',
-              borderColor: 'rgba(212, 175, 55, 0.45)',
+              background: 'rgba(17, 17, 21, 0.92)',
+              borderColor: palette.cardBorder,
               display: 'flex',
               justifyContent: 'space-between',
               alignItems: 'center',
@@ -219,26 +288,36 @@ function DemoTenantContent() {
             }}
           >
             <div style={{ fontSize: '0.86rem', color: '#e4e4e7' }}>
-              <strong style={{ color: '#facc15' }}>Modo Demonstração:</strong> prévia exclusiva
-              criada para <strong>{demo.name}</strong> (nenhuma cobrança real será feita).
+              <strong style={{ color: palette.primary }}>Modo Demonstração ({demo.nicheLabel}):</strong>{' '}
+              prévia interativa para <strong>{demo.name}</strong>.
             </div>
-            <a
-              href={`https://wa.me/5562999831654?text=${encodeURIComponent(
-                `Olá! Vi a demonstração da ${demo.name} no Marcaí e quero ativar meu site oficial!`
-              )}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="btn btn-primary"
-              style={{
-                padding: '8px 14px',
-                fontSize: '0.84rem',
-                background: 'linear-gradient(135deg, #d4af37, #b45309)',
-                color: '#09090b',
-              }}
-            >
-              <Sparkles size={15} />
-              Quero Ativar Meu Site
-            </a>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <Link
+                href={painelDemoHref}
+                className="btn btn-outline"
+                style={{ padding: '8px 12px', fontSize: '0.82rem' }}
+              >
+                <LayoutDashboard size={15} />
+                Ver Painel Admin
+              </Link>
+              <a
+                href={`https://wa.me/5562999831654?text=${encodeURIComponent(
+                  `Olá! Vi a demonstração da ${demo.name} no Marcaí e quero ativar meu site oficial!`
+                )}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn btn-primary"
+                style={{
+                  padding: '8px 14px',
+                  fontSize: '0.82rem',
+                  background: palette.primaryBg,
+                  color: palette.primaryText,
+                }}
+              >
+                <Sparkles size={15} />
+                Ativar Meu Site
+              </a>
+            </div>
           </div>
 
           {step === 'confirmed' ? (
@@ -248,18 +327,18 @@ function DemoTenantContent() {
                 textAlign: 'center',
                 padding: 36,
                 background: 'rgba(17, 17, 21, 0.9)',
-                borderColor: 'rgba(212, 175, 55, 0.4)',
+                borderColor: palette.cardBorder,
                 backdropFilter: 'blur(14px)',
               }}
             >
-              <CheckCircle2 size={46} color="#facc15" style={{ margin: '0 auto 14px' }} />
+              <CheckCircle2 size={46} color={palette.primary} style={{ margin: '0 auto 14px' }} />
               <h1 style={{ fontSize: '1.75rem', marginBottom: 8 }}>
                 Agendamento Simulado com Sucesso!
               </h1>
               <p style={{ color: 'var(--text-muted)', marginBottom: 22 }}>
-                {clientName || 'Cliente'}, seu horário na <strong>{demo.name}</strong> com{' '}
-                <strong>{selectedProf?.name ?? 'Eduardo'}</strong> foi reservado para{' '}
-                <strong>{date.split('-').reverse().join('/')}</strong> às{' '}
+                {clientName || 'Cliente'}, seu horário em <strong>{demo.name}</strong> com{' '}
+                <strong>{selectedProf?.name ?? demo.professionals[0]?.name}</strong> foi reservado
+                para <strong>{date.split('-').reverse().join('/')}</strong> às{' '}
                 <strong>{effectiveTime}</strong> ({selectedService?.name}).
               </p>
               <div style={{ display: 'flex', gap: 12, justifyContent: 'center', flexWrap: 'wrap' }}>
@@ -274,20 +353,27 @@ function DemoTenantContent() {
                 >
                   Testar Outro Horário
                 </button>
+                <Link
+                  href={painelDemoHref}
+                  className="btn btn-primary"
+                  style={{
+                    background: palette.primaryBg,
+                    color: palette.primaryText,
+                  }}
+                >
+                  <LayoutDashboard size={16} />
+                  Ver como aparece no Painel
+                </Link>
                 <a
                   href={`https://wa.me/5562999831654?text=${encodeURIComponent(
                     `Olá! Gostei da prévia da ${demo.name} no Marcaí e quero contratar!`
                   )}`}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="btn btn-primary"
-                  style={{
-                    background: 'linear-gradient(135deg, #d4af37, #b45309)',
-                    color: '#09090b',
-                  }}
+                  className="btn btn-outline"
                 >
                   <MessageCircle size={16} />
-                  Ativar para Minha Barbearia
+                  Falar com Consultor
                 </a>
               </div>
             </div>
@@ -298,7 +384,7 @@ function DemoTenantContent() {
                 display: 'grid',
                 gap: 18,
                 background: 'rgba(17, 17, 21, 0.9)',
-                borderColor: 'rgba(212, 175, 55, 0.4)',
+                borderColor: palette.cardBorder,
                 backdropFilter: 'blur(14px)',
               }}
             >
@@ -306,9 +392,9 @@ function DemoTenantContent() {
                 <span
                   className="pill"
                   style={{
-                    background: 'rgba(212, 175, 55, 0.14)',
-                    borderColor: 'rgba(212, 175, 55, 0.45)',
-                    color: '#fde68a',
+                    background: palette.pillBg,
+                    borderColor: palette.pillBorder,
+                    color: palette.pillText,
                   }}
                 >
                   <QrCode size={14} />
@@ -349,7 +435,7 @@ function DemoTenantContent() {
                   setTimeout(() => setCopiedPix(false), 2000);
                 }}
               >
-                {copiedPix ? <Check size={16} color="#facc15" /> : <Copy size={16} />}
+                {copiedPix ? <Check size={16} color={palette.primary} /> : <Copy size={16} />}
                 {copiedPix ? 'Código Pix Copiado!' : 'Copiar Código Pix (Exemplo)'}
               </button>
 
@@ -362,8 +448,8 @@ function DemoTenantContent() {
                   className="btn btn-primary"
                   style={{
                     flex: 1,
-                    background: 'linear-gradient(135deg, #d4af37, #b45309)',
-                    color: '#09090b',
+                    background: palette.primaryBg,
+                    color: palette.primaryText,
                   }}
                   onClick={handleSimulateConfirmation}
                 >
@@ -379,7 +465,7 @@ function DemoTenantContent() {
                 display: 'grid',
                 gap: 20,
                 background: 'rgba(17, 17, 21, 0.88)',
-                borderColor: 'rgba(212, 175, 55, 0.35)',
+                borderColor: palette.cardBorder,
                 backdropFilter: 'blur(14px)',
               }}
             >
@@ -393,15 +479,15 @@ function DemoTenantContent() {
                   borderBottom: '1px solid rgba(255,255,255,0.1)',
                 }}
               >
-                <BarberCrestLogo since={demo.since} />
+                {slug === 'eduardo-barbearia' && <BarberCrestLogo since={demo.since} />}
                 <div style={{ flex: 1, minWidth: 220 }}>
                   <span
                     className="pill"
                     style={{
                       marginBottom: 8,
-                      background: 'rgba(212, 175, 55, 0.14)',
-                      borderColor: 'rgba(212, 175, 55, 0.4)',
-                      color: '#fde68a',
+                      background: palette.pillBg,
+                      borderColor: palette.pillBorder,
+                      color: palette.pillText,
                     }}
                   >
                     <Scissors size={14} />
@@ -421,7 +507,7 @@ function DemoTenantContent() {
                       gap: 6,
                     }}
                   >
-                    <MapPin size={14} color="#facc15" style={{ flexShrink: 0 }} />
+                    <MapPin size={14} color={palette.primary} style={{ flexShrink: 0 }} />
                     {demo.address}
                   </p>
                 </div>
@@ -446,7 +532,7 @@ function DemoTenantContent() {
 
               <div className="grid-2">
                 <div className="field">
-                  <label htmlFor="demo-prof">Barbeiro</label>
+                  <label htmlFor="demo-prof">Profissional</label>
                   <select
                     id="demo-prof"
                     className="select"
@@ -496,8 +582,8 @@ function DemoTenantContent() {
                           className="bank-chip"
                           style={{
                             padding: '8px 14px',
-                            borderColor: active ? '#d4af37' : undefined,
-                            background: active ? 'rgba(212, 175, 55, 0.16)' : undefined,
+                            borderColor: active ? palette.primary : undefined,
+                            background: active ? palette.slotBg : undefined,
                           }}
                         >
                           <strong>{slot}</strong>
@@ -509,14 +595,14 @@ function DemoTenantContent() {
               </div>
 
               <div className="field">
-                <label htmlFor="demo-pay-mode">Modelo de Pagamento (configurável pela barbearia)</label>
+                <label htmlFor="demo-pay-mode">Modelo de Pagamento (configurável pela empresa)</label>
                 <select
                   id="demo-pay-mode"
                   className="select"
                   value={paymentMode}
                   onChange={(e) => setPaymentMode(e.target.value === '100' ? '100' : '50')}
                 >
-                  <option value="50">50% de sinal no site + 50% na barbearia</option>
+                  <option value="50">50% de sinal no site + 50% presencialmente</option>
                   <option value="100">100% antecipado no site via Pix</option>
                 </select>
               </div>
@@ -526,17 +612,17 @@ function DemoTenantContent() {
                   style={{
                     padding: '12px 14px',
                     borderRadius: 10,
-                    background: 'rgba(212, 175, 55, 0.1)',
-                    border: '1px solid rgba(212, 175, 55, 0.35)',
+                    background: palette.pillBg,
+                    border: `1px solid ${palette.pillBorder}`,
                     fontSize: '0.88rem',
                   }}
                 >
                   <strong>Sinal 50% + 50%:</strong> Total R${' '}
                   {(totalAmountCents / 100).toFixed(2).replace('.', ',')} ·{' '}
-                  <strong style={{ color: '#facc15' }}>
+                  <strong style={{ color: palette.primary }}>
                     Pagar agora: R$ {(chargeAmountCents / 100).toFixed(2).replace('.', ',')}
                   </strong>{' '}
-                  · Restante na barbearia: R${' '}
+                  · Restante no local: R${' '}
                   {(remainingAmountCents / 100).toFixed(2).replace('.', ',')}
                 </div>
               )}
@@ -571,8 +657,8 @@ function DemoTenantContent() {
                 className="btn btn-primary"
                 disabled={timeSlots.length === 0}
                 style={{
-                  background: 'linear-gradient(135deg, #d4af37, #b45309)',
-                  color: '#09090b',
+                  background: palette.primaryBg,
+                  color: palette.primaryText,
                 }}
               >
                 Simular Agendamento · Pix R${' '}

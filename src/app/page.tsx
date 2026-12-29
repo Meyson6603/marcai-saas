@@ -1,8 +1,10 @@
+import Link from 'next/link';
 import {
   Building2,
   CheckCircle2,
   CreditCard,
   Landmark,
+  PlayCircle,
   QrCode,
   ShieldCheck,
   Sparkles,
@@ -37,9 +39,10 @@ export default function HomePage() {
                   <Building2 size={18} />
                   Escolher Plano e Começar
                 </a>
-                <a href="#pagamentos" className="btn btn-outline">
-                  Ver Pagamentos BR
-                </a>
+                <Link href="/demo/barbearia" className="btn btn-outline">
+                  <PlayCircle size={18} />
+                  Ver Demonstração
+                </Link>
               </div>
             </div>
 
